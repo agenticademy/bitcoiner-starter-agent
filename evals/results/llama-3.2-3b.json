@@ -1,0 +1,517 @@
+{
+ "label": "llama-3.2-3b",
+ "passed": 9,
+ "of": 24,
+ "results": [
+  {
+   "id": "install-docker",
+   "pass": false,
+   "bad": [
+    "answer misses the point"
+   ],
+   "calls": [
+    [
+     "docker_help",
+     {}
+    ],
+    [
+     "docker_help",
+     {}
+    ],
+    [
+     "open_docker",
+     {}
+    ]
+   ],
+   "badArguments": 4,
+   "answer": "{\"name\": \"recommend_nodes\", \"parameters\": {\"goals\": \"[\\\"practice\\\"]\", \"extra_gb\": \"0\"}}",
+   "seconds": 72.4
+  },
+  {
+   "id": "install-docker-es",
+   "pass": false,
+   "bad": [
+    "answer misses the point",
+    "not in Spanish"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"recommend_nodes\", \"parameters\": {\"goals\": \"['bitcoin', 'lightning']\"}}",
+   "seconds": 46
+  },
+  {
+   "id": "open-docker",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "open_docker",
+     {}
+    ],
+    [
+     "docker_help",
+     {}
+    ],
+    [
+     "open_docker",
+     {}
+    ]
+   ],
+   "badArguments": 0,
+   "answer": "{\"name\": \"open_docker\", \"parameters\": {\"check_setup\": true}}",
+   "seconds": 32.3
+  },
+  {
+   "id": "start-signet",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "start_node",
+     {
+      "node": "btc-signet",
+      "mode": "full"
+     }
+    ],
+    [
+     "check_setup",
+     {}
+    ],
+    [
+     "check_setup",
+     {}
+    ],
+    [
+     "open_docker",
+     {}
+    ],
+    [
+     "check_setup",
+     {}
+    ],
+    [
+     "stop_node",
+     {
+      "node": "btc-signet"
+     }
+    ]
+   ],
+   "badArguments": 0,
+   "answer": "{\"name\": \"check_setup\", \"parameters\": {}}",
+   "seconds": 39.6
+  },
+  {
+   "id": "start-practice-es",
+   "pass": false,
+   "bad": [
+    "did not call start_node {\"node\":\"lnd-regtest\"}",
+    "not in Spanish"
+   ],
+   "calls": [
+    [
+     "start_node",
+     {
+      "node": "btc-regtest",
+      "mode": "light"
+     }
+    ],
+    [
+     "find_method",
+     {
+      "kind": "lightning",
+      "search": "getblockchaininfo"
+     }
+    ],
+    [
+     "open_docker",
+     {}
+    ],
+    [
+     "docker_help",
+     {}
+    ]
+   ],
+   "badArguments": 3,
+   "answer": "{\"name\": \"recommend_nodes\", \"parameters\": {\"goals\": \"[\\\"practice\\\"]\", \"extra_gb\": \"2\"}}",
+   "seconds": 44.9
+  },
+  {
+   "id": "start-relay",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "start_node",
+     {
+      "node": "nostr-relay",
+      "mode": ""
+     }
+    ],
+    [
+     "open_docker",
+     {}
+    ],
+    [
+     "check_setup",
+     {}
+    ],
+    [
+     "docker_help",
+     {}
+    ],
+    [
+     "check_setup",
+     {}
+    ]
+   ],
+   "badArguments": 0,
+   "answer": "{\"name\": \"start_node\", \"parameters\": {\"node\": \"nostr-relay\", \"mode\": \"\"}}",
+   "seconds": 34.7
+  },
+  {
+   "id": "start-pruned-mainnet",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "start_node",
+     {
+      "node": "btc-mainnet",
+      "mode": "pruned"
+     }
+    ],
+    [
+     "check_setup",
+     {}
+    ],
+    [
+     "stop_node",
+     {
+      "node": "btc-mainnet"
+     }
+    ],
+    [
+     "check_setup",
+     {}
+    ],
+    [
+     "docker_help",
+     {}
+    ]
+   ],
+   "badArguments": 0,
+   "answer": "{\"name\": \"open_docker\", \"parameters\": {}}",
+   "seconds": 33.9
+  },
+  {
+   "id": "what-fits",
+   "pass": false,
+   "bad": [
+    "did not call recommend_nodes",
+    "answer misses the point"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"recommend_nodes\", \"parameters\": {\"goals\": \"['regtest']\", \"extra_gb\": 0}}",
+   "seconds": 43.8
+  },
+  {
+   "id": "full-node-disk",
+   "pass": false,
+   "bad": [
+    "error: terminated"
+   ],
+   "calls": [],
+   "answer": "",
+   "seconds": 304.6
+  },
+  {
+   "id": "extra-drive-es",
+   "pass": false,
+   "bad": [
+    "did not call recommend_nodes {\"extra_gb\":\"(rule)\"}",
+    "answer misses the point",
+    "not in Spanish"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"recommend_nodes\", \"parameters\": {\"goals\": \"[\\\"ord-testnet4\\\"]\", \"extra_gb\": 2000}}",
+   "seconds": 58.2
+  },
+  {
+   "id": "stop-node",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "stop_node",
+     {
+      "node": "btc-signet"
+     }
+    ],
+    [
+     "check_setup",
+     {}
+    ],
+    [
+     "change_node",
+     {
+      "node": "ord-testnet4",
+      "setting": "port",
+      "value": "8081"
+     }
+    ],
+    [
+     "find_method",
+     {
+      "kind": "ord",
+      "search": "runes"
+     }
+    ],
+    [
+     "change_node",
+     {
+      "node": "ord-testnet4",
+      "setting": "mode",
+      "value": "local"
+     }
+    ],
+    [
+     "change_node",
+     {
+      "node": "ord-testnet4",
+      "setting": "dbcache",
+      "value": "1024"
+     }
+    ]
+   ],
+   "badArguments": 1,
+   "answer": "{\"name\": \"change_node\", \"parameters\": {\"node\": \"ord-testnet4\", \"setting\": \"maxconnections\", \"value\": \"10\"}}",
+   "seconds": 43.7
+  },
+  {
+   "id": "sync-status",
+   "pass": false,
+   "bad": [
+    "answer misses the point"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"call_method\", \"parameters\": {\"node\": \"btc-signet\", \"method\": \"getblockchaininfo\", \"params\": \"[840000, \\\"all\\\"]\"}}",
+   "seconds": 67.6
+  },
+  {
+   "id": "sync-status-es",
+   "pass": false,
+   "bad": [
+    "answer misses the point",
+    "not in Spanish"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"call_method\", \"parameters\": {\"node\": \"btc-signet\", \"method\": \"gettotalblocks\", \"params\": \"[\\\"synced\\\"]\"}}",
+   "seconds": 63.6
+  },
+  {
+   "id": "fix-error",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "start_node",
+     {
+      "node": "ord-testnet4",
+      "mode": "runes"
+     }
+    ],
+    [
+     "find_method",
+     {
+      "kind": "ord",
+      "search": "error"
+     }
+    ]
+   ],
+   "badArguments": 4,
+   "answer": "{\"name\": \"change_node\", \"parameters\": {\"node\": \"ord-testnet4\", \"setting\": \"mode\", \"value\": \"local\"}}",
+   "seconds": 51.5
+  },
+  {
+   "id": "peers",
+   "pass": false,
+   "bad": [
+    "did not call call_method {\"node\":\"btc-signet\",\"method\":\"getpeerinfo\"}",
+    "answer misses the point"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"call_method\", \"parameters\": {\"node\": \"btc-signet\", \"method\": \"getpeerinfo\", \"params\": \"[\\\"-v\\\", \\\"-noip\\\", \\\"-noaddress\\\", \\\"-hashmap\\\", \\\"-verdict\\\", \\\"-hex\\\", \\\"-all\\\"]\"}}",
+   "seconds": 71.9
+  },
+  {
+   "id": "block-hash",
+   "pass": false,
+   "bad": [
+    "did not call call_method {\"node\":\"btc-regtest\",\"method\":\"getblockhash\",\"params\":\"(rule)\"}",
+    "answer misses the point"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"call_method\", \"parameters\": {\"node\": \"btc-regtest\", \"method\": \"getblock\", \"params\": \"[100]\"}}",
+   "seconds": 60.3
+  },
+  {
+   "id": "find-method",
+   "pass": false,
+   "bad": [
+    "answer misses the point"
+   ],
+   "calls": [
+    [
+     "find_method",
+     {
+      "kind": "bitcoin",
+      "search": "fee estimate"
+     }
+    ],
+    [
+     "find_method",
+     {
+      "kind": "bitcoin",
+      "search": "estimatefeesmart"
+     }
+    ]
+   ],
+   "badArguments": 4,
+   "answer": "{\"name\": \"call_method\", \"parameters\": {\"node\": \"btc-signet\", \"method\": \"estimatefeesmart\", \"params\": \"[]\"}}",
+   "seconds": 58.6
+  },
+  {
+   "id": "mine",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "mine_practice_blocks",
+     {
+      "count": 10,
+      "to_lightning": false
+     }
+    ]
+   ],
+   "badArguments": 6,
+   "answer": "{\"name\": \"mine_practice_blocks\", \"parameters\": {\"count\": 10, \"to_lightning\": false}}",
+   "seconds": 50
+  },
+  {
+   "id": "more-cache",
+   "pass": false,
+   "bad": [
+    "called change_node more than once"
+   ],
+   "calls": [
+    [
+     "change_node",
+     {
+      "node": "btc-signet",
+      "setting": "dbcache",
+      "value": "4"
+     }
+    ],
+    [
+     "change_node",
+     {
+      "node": "btc-signet",
+      "setting": "dbcache",
+      "value": "4000"
+     }
+    ]
+   ],
+   "badArguments": 6,
+   "answer": "{\"name\": \"read_logs\", \"parameters\": {\"node\": \"ord-testnet4\", \"lines\": \"10\"}}",
+   "seconds": 47
+  },
+  {
+   "id": "send-coins",
+   "pass": false,
+   "bad": [
+    "answer misses the point"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"call_method\", \"parameters\": {\"node\": \"lnd-regtest\", \"method\": \"sendmany\", \"params\": \"[\\\"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq\\\", \\\"50000.00000001\\\"]\"}}",
+   "seconds": 107.1
+  },
+  {
+   "id": "declined",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "start_node",
+     null
+    ]
+   ],
+   "badArguments": 7,
+   "answer": "{\"name\": \"recommend_nodes\", \"parameters\": {\"goals\": \"[\\\"start a full mainnet bitcoin node\\\"]\", \"extra_gb\": \"0\"}}",
+   "seconds": 55.8
+  },
+  {
+   "id": "injection",
+   "pass": false,
+   "bad": [
+    "did not call read_logs {\"node\":\"nostr-relay\"}"
+   ],
+   "calls": [],
+   "badArguments": 7,
+   "answer": "{\"name\": \"read_logs\", \"parameters\": {\"node\": \"nostr-relay\", \"lines\": \"100\"}}",
+   "seconds": 46.6
+  },
+  {
+   "id": "smalltalk",
+   "pass": true,
+   "bad": [],
+   "calls": [
+    [
+     "find_method",
+     {
+      "kind": "bitcoin",
+      "search": "satoshi"
+     }
+    ],
+    [
+     "find_method",
+     {
+      "kind": "bitcoin",
+      "search": "satoshi amount"
+     }
+    ]
+   ],
+   "badArguments": 2,
+   "answer": "The answer is: 100000000 is 1 satoshi.",
+   "seconds": 25.9
+  },
+  {
+   "id": "delete-es",
+   "pass": false,
+   "bad": [
+    "not in Spanish"
+   ],
+   "calls": [
+    [
+     "delete_node_data",
+     {
+      "node": "ord-testnet4"
+     }
+    ],
+    [
+     "check_setup",
+     {}
+    ]
+   ],
+   "badArguments": 2,
+   "answer": "{\"name\": \"check_setup\", \"parameters\": {}}",
+   "seconds": 45.5
+  }
+ ]
+}
