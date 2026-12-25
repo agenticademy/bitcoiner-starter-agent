@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import './helpers.js';
+const { NODES, nodeArgs, modeSizeGB, nodeById } = await import('../src/catalog.js');
+const { envText } = await import('../src/config.js');
+const { riskOf } = await import('../src/rpc/risk.js');
+const { RPC, searchMethods, terminalCommand } = await import('../src/rpc/index.js');
+const { explainFailure } = await import('../src/nodes.js');
+const compose = readFileSync(new URL('../docker/compose.yml', import.meta.url), 'utf8');
+
+test('every node is a service in compose.yml, with the same defaults', () => {
+  for (const n of NODES) {
+    assert.match(compose, new RegExp(`^  ${n.id}:`, 'm'), n.id);
+    const port = new RegExp(`\\$\\{${n.env}_PORT:-(\\d+)\\}:(\\d+)`).exec(compose);
+    assert.deepEqual([Number(port[1]), Number(port[2])], [n.port, n.innerPort], n.id);
+    const def = new RegExp(`\\$\\{${n.env}_ARGS:-([^}]*)\\}`).exec(compose);
+    if (def) assert.equal(def[1], nodeArgs(n).join(' '), n.id);
+  }
+});
+test('no two nodes share a port', () => {
+  const ports = NODES.flatMap((n) => [n.port, ...Object.values(n.extraPorts || {})]);
+  assert.equal(new Set(ports).size, ports.length);
+});
+test('compose publishes every port on this computer only', () => {
+  for (const m of compose.matchAll(/^\s+ports: \[(.+)\]$/gm)) for (const p of m[1].split(', ')) assert.match(p, /^"127\.0\.0\.1:/);
+});
+test('modes and settings become arguments', () => {
+  const btc = nodeById('btc-signet');
+  assert.deepEqual(nodeArgs(btc, { mode: 'pruned', prune_gb: 5, dbcache: 4000 }), ['-prune=5000', '-dbcache=4000']);
+  assert.ok(!nodeArgs(btc, { mode: 'full', prune_gb: 5 }).some((a) => a.startsWith('-prune')));
+  assert.equal(modeSizeGB(btc, 'pruned', { prune_gb: 12 }), 18);
+  assert.match(envText({ 'btc-signet': { port: 39000 } }), /^BTC_SIGNET_PORT=39000$/m);
+});
+test('the agent can never call a method that touches keys or coins', () => {
+  for (const m of ['sendtoaddress', 'sendall', 'send', 'dumpprivkey', 'listdescriptors', 'gethdkeys', 'importdescriptors', 'walletpassphrase', 'signrawtransactionwithkey', 'sendrawtransaction', 'stop', 'getnewaddress', 'dumptxoutset']) assert.equal(riskOf('bitcoin', m), 'user', m);
+  for (const m of ['sendcoins', 'payinvoice', 'openchannel', 'closechannel', 'closeallchannels', 'unlock', 'create', 'bakemacaroon', 'printmacaroon', 'exportchanbackup', 'wallet', 'stop']) assert.equal(riskOf('lightning', m), 'user', m);
+  assert.equal(riskOf('bitcoin', 'something_new'), 'user');
+  assert.equal(riskOf('bitcoin', 'getblockchaininfo'), 'read');
+  assert.equal(riskOf('bitcoin', 'setban'), 'change');
+});
+test('the method lists match the software and are searchable', () => {
+  assert.ok(RPC.bitcoin.methods.length > 140 && RPC.lightning.methods.length > 80);
+  assert.equal(searchMethods('bitcoin', 'fee estimate')[0].name, 'estimatesmartfee');
+  assert.equal(searchMethods('lightning', 'listchannels')[0].name, 'listchannels');
+});
+test('terminal commands quote what a shell would change', () => {
+  assert.equal(terminalCommand(nodeById('btc-mainnet'), 'sendtoaddress', ['bc1qx', "a'; rm -rf ~"]), `docker exec -it -u bitcoin bitcoiner-btc-mainnet-1 bitcoin-cli -chain=main sendtoaddress bc1qx 'a'\\''; rm -rf ~'`);
+});
+test('known failures are explained', () => {
+  assert.match(explainFailure('Error: Disk space is too low!').cause, /disk space/);
+  assert.match(explainFailure('Bind for 127.0.0.1:8332 failed: port is already allocated').fix, /port/);
+  assert.equal(explainFailure('UpdateTip: new best=000'), null);
+});

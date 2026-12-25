@@ -1,0 +1,13 @@
+{
+ "version": "strfry 1.1.3",
+ "methods": [
+  { "name": "relay-info", "group": "Relay", "usage": "relay-info", "about": "The relay's public description, limits and supported NIPs (NIP-11).", "risk": "read" },
+  { "name": "count", "group": "Events", "usage": "count [filter JSON]", "about": "How many stored events match a Nostr filter, for example {\"kinds\":[1]}. No filter counts all.", "risk": "read" },
+  { "name": "scan", "group": "Events", "usage": "scan <filter JSON>", "about": "Stored events that match a Nostr filter, newest first, 20 at most.", "risk": "read" },
+  { "name": "db-info", "group": "Relay", "usage": "db-info", "about": "Version of the relay's database.", "risk": "read" },
+  { "name": "import", "group": "Events", "usage": "strfry import", "about": "Load events from a file. Run it yourself in a terminal.", "risk": "user" },
+  { "name": "export", "group": "Events", "usage": "strfry export", "about": "Write all events to a file. Run it yourself in a terminal.", "risk": "user" },
+  { "name": "delete", "group": "Events", "usage": "strfry delete --filter <filter JSON>", "about": "Delete matching events. Run it yourself in a terminal.", "risk": "user" },
+  { "name": "sync", "group": "Mesh", "usage": "strfry sync <relay URL>", "about": "Exchange events with another relay. Run it yourself in a terminal.", "risk": "user" }
+ ]
+}

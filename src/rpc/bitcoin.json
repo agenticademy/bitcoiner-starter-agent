@@ -1,0 +1,1104 @@
+{
+ "version": "Bitcoin Core 32.1.0",
+ "methods": [
+  {
+   "name": "dumptxoutset",
+   "group": "Blockchain",
+   "usage": "dumptxoutset \"path\" ( \"type\" {\"rollback\":n,\"in_memory\":bool,...} )",
+   "about": "Write the serialized UTXO set to a file.",
+   "risk": "user"
+  },
+  {
+   "name": "getbestblockhash",
+   "group": "Blockchain",
+   "usage": "getbestblockhash",
+   "about": "Returns the hash of the best (tip) block in the most-work fully-validated chain.",
+   "risk": "read"
+  },
+  {
+   "name": "getblock",
+   "group": "Blockchain",
+   "usage": "getblock \"blockhash\" ( verbosity )",
+   "about": "If verbosity is 0, returns a string that is serialized, hex-encoded data for block 'hash'.",
+   "risk": "read"
+  },
+  {
+   "name": "getblockchaininfo",
+   "group": "Blockchain",
+   "usage": "getblockchaininfo",
+   "about": "Returns an object containing various state info regarding blockchain processing.",
+   "risk": "read"
+  },
+  {
+   "name": "getblockcount",
+   "group": "Blockchain",
+   "usage": "getblockcount",
+   "about": "Returns the height of the most-work fully-validated chain.",
+   "risk": "read"
+  },
+  {
+   "name": "getblockfilter",
+   "group": "Blockchain",
+   "usage": "getblockfilter \"blockhash\" ( \"filtertype\" )",
+   "about": "Retrieve a BIP 157 content filter for a particular block.",
+   "risk": "read"
+  },
+  {
+   "name": "getblockfrompeer",
+   "group": "Blockchain",
+   "usage": "getblockfrompeer \"blockhash\" peer_id",
+   "about": "Attempt to fetch block from a given peer.",
+   "risk": "change"
+  },
+  {
+   "name": "getblockhash",
+   "group": "Blockchain",
+   "usage": "getblockhash height",
+   "about": "Returns hash of block in best-block-chain at height provided.",
+   "risk": "read"
+  },
+  {
+   "name": "getblockheader",
+   "group": "Blockchain",
+   "usage": "getblockheader \"blockhash\" ( verbose )",
+   "about": "If verbose is false, returns a string that is serialized, hex-encoded data for blockheader 'hash'.",
+   "risk": "read"
+  },
+  {
+   "name": "getblockstats",
+   "group": "Blockchain",
+   "usage": "getblockstats hash_or_height ( stats )",
+   "about": "Compute per block statistics for a given window.",
+   "risk": "read"
+  },
+  {
+   "name": "getchainstates",
+   "group": "Blockchain",
+   "usage": "getchainstates",
+   "about": "Return information about chainstates.",
+   "risk": "read"
+  },
+  {
+   "name": "getchaintips",
+   "group": "Blockchain",
+   "usage": "getchaintips",
+   "about": "Return information about all known tips in the block tree, including the main chain as well as orphaned branches.",
+   "risk": "read"
+  },
+  {
+   "name": "getchaintxstats",
+   "group": "Blockchain",
+   "usage": "getchaintxstats ( nblocks \"blockhash\" )",
+   "about": "Compute statistics about the total number and rate of transactions in the chain.",
+   "risk": "read"
+  },
+  {
+   "name": "getdeploymentinfo",
+   "group": "Blockchain",
+   "usage": "getdeploymentinfo ( \"blockhash\" )",
+   "about": "Returns an object containing various state info regarding deployments of consensus changes.",
+   "risk": "read"
+  },
+  {
+   "name": "getdescriptoractivity",
+   "group": "Blockchain",
+   "usage": "getdescriptoractivity [\"blockhash\",...] [scanobjects,...] ( include_mempool )",
+   "about": "Get spend and receive activity associated with a set of descriptors for a set of blocks.",
+   "risk": "user"
+  },
+  {
+   "name": "getdifficulty",
+   "group": "Blockchain",
+   "usage": "getdifficulty",
+   "about": "Returns the proof-of-work difficulty as a multiple of the minimum difficulty.",
+   "risk": "read"
+  },
+  {
+   "name": "getmempoolancestors",
+   "group": "Blockchain",
+   "usage": "getmempoolancestors \"txid\" ( verbose )",
+   "about": "If txid is in the mempool, returns all in-mempool ancestors.",
+   "risk": "read"
+  },
+  {
+   "name": "getmempoolcluster",
+   "group": "Blockchain",
+   "usage": "getmempoolcluster \"txid\"",
+   "about": "Returns mempool data for given cluster",
+   "risk": "read"
+  },
+  {
+   "name": "getmempooldescendants",
+   "group": "Blockchain",
+   "usage": "getmempooldescendants \"txid\" ( verbose )",
+   "about": "If txid is in the mempool, returns all in-mempool descendants.",
+   "risk": "read"
+  },
+  {
+   "name": "getmempoolentry",
+   "group": "Blockchain",
+   "usage": "getmempoolentry \"txid\"",
+   "about": "Returns mempool data for given transaction",
+   "risk": "read"
+  },
+  {
+   "name": "getmempoolinfo",
+   "group": "Blockchain",
+   "usage": "getmempoolinfo",
+   "about": "Returns details on the active state of the TX memory pool.",
+   "risk": "read"
+  },
+  {
+   "name": "getrawmempool",
+   "group": "Blockchain",
+   "usage": "getrawmempool ( verbose mempool_sequence )",
+   "about": "Returns all transaction ids in memory pool as a json array of string transaction ids.",
+   "risk": "read"
+  },
+  {
+   "name": "gettxout",
+   "group": "Blockchain",
+   "usage": "gettxout \"txid\" n ( include_mempool )",
+   "about": "Returns details about an unspent transaction output.",
+   "risk": "read"
+  },
+  {
+   "name": "gettxoutproof",
+   "group": "Blockchain",
+   "usage": "gettxoutproof [\"txid\",...] ( \"blockhash\" )",
+   "about": "Returns a hex-encoded proof that \"txid\" was included in a block.",
+   "risk": "read"
+  },
+  {
+   "name": "gettxoutsetinfo",
+   "group": "Blockchain",
+   "usage": "gettxoutsetinfo ( \"hash_type\" hash_or_height use_index )",
+   "about": "Returns statistics about the unspent transaction output set.",
+   "risk": "read"
+  },
+  {
+   "name": "gettxspendingprevout",
+   "group": "Blockchain",
+   "usage": "gettxspendingprevout [{\"txid\":\"hex\",\"vout\":n},...] ( {\"mempool_only\":bool,\"return_spending_tx\":bool,...} )",
+   "about": "Scans the mempool (and the txospenderindex, if available) to find transactions spending any of the given outputs",
+   "risk": "read"
+  },
+  {
+   "name": "importmempool",
+   "group": "Blockchain",
+   "usage": "importmempool \"filepath\" ( options )",
+   "about": "Import a mempool.dat file and attempt to add its contents to the mempool.",
+   "risk": "user"
+  },
+  {
+   "name": "loadtxoutset",
+   "group": "Blockchain",
+   "usage": "loadtxoutset \"path\"",
+   "about": "Load the serialized UTXO set from a file.",
+   "risk": "user"
+  },
+  {
+   "name": "preciousblock",
+   "group": "Blockchain",
+   "usage": "preciousblock \"blockhash\"",
+   "about": "Treats a block as if it were received before others with the same work.",
+   "risk": "change"
+  },
+  {
+   "name": "pruneblockchain",
+   "group": "Blockchain",
+   "usage": "pruneblockchain height",
+   "about": "Attempts to delete block and undo data up to a specified height or timestamp, if eligible for pruning.",
+   "risk": "change"
+  },
+  {
+   "name": "savemempool",
+   "group": "Blockchain",
+   "usage": "savemempool",
+   "about": "Dumps the mempool to disk.",
+   "risk": "change"
+  },
+  {
+   "name": "scanblocks",
+   "group": "Blockchain",
+   "usage": "scanblocks \"action\" ( [scanobjects,...] start_height stop_height \"filtertype\" options )",
+   "about": "Return relevant blockhashes for given descriptors (requires blockfilterindex).",
+   "risk": "user"
+  },
+  {
+   "name": "scantxoutset",
+   "group": "Blockchain",
+   "usage": "scantxoutset \"action\" ( [scanobjects,...] )",
+   "about": "Scans the unspent transaction output set for entries that match certain output descriptors.",
+   "risk": "user"
+  },
+  {
+   "name": "verifychain",
+   "group": "Blockchain",
+   "usage": "verifychain ( checklevel nblocks )",
+   "about": "Verifies blockchain database.",
+   "risk": "change"
+  },
+  {
+   "name": "verifytxoutproof",
+   "group": "Blockchain",
+   "usage": "verifytxoutproof \"proof\"",
+   "about": "Verifies that a proof points to a transaction in a block, returning the transaction it commits to and throwing an RPC error if the block is not in our best chain",
+   "risk": "read"
+  },
+  {
+   "name": "waitforblock",
+   "group": "Blockchain",
+   "usage": "waitforblock \"blockhash\" ( timeout )",
+   "about": "Waits for a specific new block and returns useful info about it.",
+   "risk": "user"
+  },
+  {
+   "name": "waitforblockheight",
+   "group": "Blockchain",
+   "usage": "waitforblockheight height ( timeout )",
+   "about": "Waits for (at least) block height and returns the height and hash of the current tip.",
+   "risk": "user"
+  },
+  {
+   "name": "waitfornewblock",
+   "group": "Blockchain",
+   "usage": "waitfornewblock ( timeout \"current_tip\" )",
+   "about": "Waits for any new block and returns useful info about it.",
+   "risk": "user"
+  },
+  {
+   "name": "getmemoryinfo",
+   "group": "Control",
+   "usage": "getmemoryinfo ( \"mode\" )",
+   "about": "Returns an object containing information about memory usage.",
+   "risk": "read"
+  },
+  {
+   "name": "getopenrpcinfo",
+   "group": "Control",
+   "usage": "getopenrpcinfo ( show_hidden )",
+   "about": "Returns an OpenRPC document for currently available RPC commands.",
+   "risk": "user"
+  },
+  {
+   "name": "getrpcinfo",
+   "group": "Control",
+   "usage": "getrpcinfo",
+   "about": "Returns details of the RPC server.",
+   "risk": "read"
+  },
+  {
+   "name": "help",
+   "group": "Control",
+   "usage": "help ( \"command\" )",
+   "about": "List all commands, or get help for a specified command.",
+   "risk": "read"
+  },
+  {
+   "name": "logging",
+   "group": "Control",
+   "usage": "logging ( [\"include_category\",...] [\"exclude_category\",...] )",
+   "about": "Gets and sets the logging configuration.",
+   "risk": "change"
+  },
+  {
+   "name": "rpc.discover",
+   "group": "Control",
+   "usage": "rpc.discover",
+   "about": "Returns an OpenRPC schema as a description of this service.",
+   "risk": "user"
+  },
+  {
+   "name": "stop",
+   "group": "Control",
+   "usage": "stop",
+   "about": "Request a graceful shutdown of Bitcoin Core.",
+   "risk": "user"
+  },
+  {
+   "name": "uptime",
+   "group": "Control",
+   "usage": "uptime",
+   "about": "Returns the total uptime of the server.",
+   "risk": "read"
+  },
+  {
+   "name": "getblocktemplate",
+   "group": "Mining",
+   "usage": "getblocktemplate {\"mode\":\"str\",\"capabilities\":[\"str\",...],\"rules\":[\"segwit\",\"str\",...],\"longpollid\":\"str\",\"data\":\"hex\"}",
+   "about": "If the request parameters include a 'mode' key, that is used to explicitly select between the default 'template' request or a 'proposal'.",
+   "risk": "read"
+  },
+  {
+   "name": "getmininginfo",
+   "group": "Mining",
+   "usage": "getmininginfo",
+   "about": "Returns a json object containing mining-related information.",
+   "risk": "read"
+  },
+  {
+   "name": "getnetworkhashps",
+   "group": "Mining",
+   "usage": "getnetworkhashps ( nblocks height )",
+   "about": "Returns the estimated network hashes per second based on the last n blocks.",
+   "risk": "read"
+  },
+  {
+   "name": "getprioritisedtransactions",
+   "group": "Mining",
+   "usage": "getprioritisedtransactions",
+   "about": "Returns a map of all user-created (see prioritisetransaction) fee deltas by txid, and whether the tx is present in mempool.",
+   "risk": "read"
+  },
+  {
+   "name": "prioritisetransaction",
+   "group": "Mining",
+   "usage": "prioritisetransaction \"txid\" ( dummy ) fee_delta",
+   "about": "Accepts the transaction into mined blocks at a higher (or lower) priority",
+   "risk": "user"
+  },
+  {
+   "name": "submitblock",
+   "group": "Mining",
+   "usage": "submitblock \"hexdata\" ( \"dummy\" )",
+   "about": "Attempts to submit new block to network.",
+   "risk": "user"
+  },
+  {
+   "name": "submitheader",
+   "group": "Mining",
+   "usage": "submitheader \"hexdata\"",
+   "about": "Decode the given hexdata as a header and submit it as a candidate chain tip if valid.",
+   "risk": "user"
+  },
+  {
+   "name": "addnode",
+   "group": "Network",
+   "usage": "addnode \"node\" \"command\" ( v2transport )",
+   "about": "Attempts to add or remove a node from the addnode list.",
+   "risk": "change"
+  },
+  {
+   "name": "clearbanned",
+   "group": "Network",
+   "usage": "clearbanned",
+   "about": "Clear all banned IPs.",
+   "risk": "change"
+  },
+  {
+   "name": "disconnectnode",
+   "group": "Network",
+   "usage": "disconnectnode ( \"address\" nodeid )",
+   "about": "Immediately disconnects from the specified peer node.",
+   "risk": "change"
+  },
+  {
+   "name": "exportasmap",
+   "group": "Network",
+   "usage": "exportasmap \"path\"",
+   "about": "Export the embedded ASMap data to a file.",
+   "risk": "user"
+  },
+  {
+   "name": "getaddednodeinfo",
+   "group": "Network",
+   "usage": "getaddednodeinfo ( \"node\" )",
+   "about": "Returns information about the given added node, or all added nodes (note that onetry addnodes are not listed here)",
+   "risk": "read"
+  },
+  {
+   "name": "getaddrmaninfo",
+   "group": "Network",
+   "usage": "getaddrmaninfo",
+   "about": "Provides information about the node's address manager by returning the number of addresses in the `new` and `tried` tables and their sum for all networks.",
+   "risk": "read"
+  },
+  {
+   "name": "getconnectioncount",
+   "group": "Network",
+   "usage": "getconnectioncount",
+   "about": "Returns the number of connections to other nodes.",
+   "risk": "read"
+  },
+  {
+   "name": "getnettotals",
+   "group": "Network",
+   "usage": "getnettotals",
+   "about": "Returns information about network traffic, including bytes in, bytes out, and current system time.",
+   "risk": "read"
+  },
+  {
+   "name": "getnetworkinfo",
+   "group": "Network",
+   "usage": "getnetworkinfo",
+   "about": "Returns an object containing various state info regarding P2P networking.",
+   "risk": "read"
+  },
+  {
+   "name": "getnodeaddresses",
+   "group": "Network",
+   "usage": "getnodeaddresses ( count \"network\" )",
+   "about": "Return known addresses, after filtering for quality and recency.",
+   "risk": "read"
+  },
+  {
+   "name": "getpeerinfo",
+   "group": "Network",
+   "usage": "getpeerinfo",
+   "about": "Returns data about each connected network peer as a json array of objects.",
+   "risk": "read"
+  },
+  {
+   "name": "listbanned",
+   "group": "Network",
+   "usage": "listbanned",
+   "about": "List all manually banned IPs/Subnets.",
+   "risk": "read"
+  },
+  {
+   "name": "ping",
+   "group": "Network",
+   "usage": "ping",
+   "about": "Requests that a ping be sent to all other nodes, to measure ping time.",
+   "risk": "change"
+  },
+  {
+   "name": "setban",
+   "group": "Network",
+   "usage": "setban \"subnet\" \"command\" ( bantime absolute )",
+   "about": "Attempts to add or remove an IP/Subnet from the banned list.",
+   "risk": "change"
+  },
+  {
+   "name": "setnetworkactive",
+   "group": "Network",
+   "usage": "setnetworkactive state",
+   "about": "Disable/enable all p2p network activity.",
+   "risk": "change"
+  },
+  {
+   "name": "abortprivatebroadcast",
+   "group": "Rawtransactions",
+   "usage": "abortprivatebroadcast \"id\"",
+   "about": "Abort private broadcast attempts for a transaction currently being privately broadcast.",
+   "risk": "user"
+  },
+  {
+   "name": "analyzepsbt",
+   "group": "Rawtransactions",
+   "usage": "analyzepsbt \"psbt\"",
+   "about": "Analyzes and provides information about the current status of a PSBT and its inputs",
+   "risk": "read"
+  },
+  {
+   "name": "combinepsbt",
+   "group": "Rawtransactions",
+   "usage": "combinepsbt [\"psbt\",...]",
+   "about": "Combine multiple partially signed Bitcoin transactions into one transaction.",
+   "risk": "user"
+  },
+  {
+   "name": "combinerawtransaction",
+   "group": "Rawtransactions",
+   "usage": "combinerawtransaction [\"hexstring\",...]",
+   "about": "Combine multiple partially signed transactions into one transaction.",
+   "risk": "user"
+  },
+  {
+   "name": "converttopsbt",
+   "group": "Rawtransactions",
+   "usage": "converttopsbt \"hexstring\" ( permitsigdata iswitness psbt_version )",
+   "about": "Converts a network serialized transaction to a PSBT.",
+   "risk": "user"
+  },
+  {
+   "name": "createpsbt",
+   "group": "Rawtransactions",
+   "usage": "createpsbt [{\"txid\":\"hex\",\"vout\":n,\"sequence\":n},...] [{\"address\":amount,...},{\"data\":\"hex\"},...] ( locktime replaceable version psbt_version )",
+   "about": "Creates a transaction in the Partially Signed Transaction format.",
+   "risk": "user"
+  },
+  {
+   "name": "createrawtransaction",
+   "group": "Rawtransactions",
+   "usage": "createrawtransaction [{\"txid\":\"hex\",\"vout\":n,\"sequence\":n},...] [{\"address\":amount,...},{\"data\":\"hex\"},...] ( locktime replaceable version )",
+   "about": "Create a transaction spending the given inputs and creating new outputs.",
+   "risk": "user"
+  },
+  {
+   "name": "decodepsbt",
+   "group": "Rawtransactions",
+   "usage": "decodepsbt \"psbt\"",
+   "about": "Return a JSON object representing the serialized, base64-encoded partially signed Bitcoin transaction.",
+   "risk": "read"
+  },
+  {
+   "name": "decoderawtransaction",
+   "group": "Rawtransactions",
+   "usage": "decoderawtransaction \"hexstring\" ( iswitness )",
+   "about": "Return a JSON object representing the serialized, hex-encoded transaction.",
+   "risk": "read"
+  },
+  {
+   "name": "decodescript",
+   "group": "Rawtransactions",
+   "usage": "decodescript \"hexstring\"",
+   "about": "Decode a hex-encoded script.",
+   "risk": "read"
+  },
+  {
+   "name": "descriptorprocesspsbt",
+   "group": "Rawtransactions",
+   "usage": "descriptorprocesspsbt \"psbt\" [\"\",{\"desc\":\"str\",\"range\":n or [n,n]},...] ( \"sighashtype\" bip32derivs finalize )",
+   "about": "Update all segwit inputs in a PSBT with information from output descriptors, the UTXO set or the mempool.",
+   "risk": "user"
+  },
+  {
+   "name": "finalizepsbt",
+   "group": "Rawtransactions",
+   "usage": "finalizepsbt \"psbt\" ( extract )",
+   "about": "Finalize the inputs of a PSBT.",
+   "risk": "user"
+  },
+  {
+   "name": "fundrawtransaction",
+   "group": "Rawtransactions",
+   "usage": "fundrawtransaction \"hexstring\" ( options iswitness )",
+   "about": "If the transaction has no inputs, they will be automatically selected to meet its out value.",
+   "risk": "user"
+  },
+  {
+   "name": "getprivatebroadcastinfo",
+   "group": "Rawtransactions",
+   "usage": "getprivatebroadcastinfo",
+   "about": "Returns information about transactions tracked for private broadcast.",
+   "risk": "user"
+  },
+  {
+   "name": "getrawtransaction",
+   "group": "Rawtransactions",
+   "usage": "getrawtransaction \"txid\" ( verbosity \"blockhash\" )",
+   "about": "By default, this call only returns a transaction if it is in the mempool.",
+   "risk": "read"
+  },
+  {
+   "name": "joinpsbts",
+   "group": "Rawtransactions",
+   "usage": "joinpsbts [\"psbt\",...]",
+   "about": "Joins multiple distinct version 0 PSBTs with different inputs and outputs into one version 0 PSBT with inputs and outputs from all of the PSBTs No input in any of the PSBTs can be in more than one of the PSBTs.",
+   "risk": "user"
+  },
+  {
+   "name": "sendrawtransaction",
+   "group": "Rawtransactions",
+   "usage": "sendrawtransaction \"hexstring\" ( maxfeerate maxburnamount )",
+   "about": "Submit a raw transaction (serialized, hex-encoded) to the network.",
+   "risk": "user"
+  },
+  {
+   "name": "signrawtransactionwithkey",
+   "group": "Rawtransactions",
+   "usage": "signrawtransactionwithkey \"hexstring\" [\"privatekey\",...] ( [{\"txid\":\"hex\",\"vout\":n,\"scriptPubKey\":\"hex\",\"redeemScript\":\"hex\",\"witnessScript\":\"hex\",\"amount\":amount},...] \"sighashtype\" )",
+   "about": "Sign inputs for raw transaction (serialized, hex-encoded).",
+   "risk": "user"
+  },
+  {
+   "name": "submitpackage",
+   "group": "Rawtransactions",
+   "usage": "submitpackage [\"rawtx\",...] ( maxfeerate maxburnamount )",
+   "about": "Submit a package of raw transactions (serialized, hex-encoded) to local node.",
+   "risk": "user"
+  },
+  {
+   "name": "testmempoolaccept",
+   "group": "Rawtransactions",
+   "usage": "testmempoolaccept [\"rawtx\",...] ( maxfeerate )",
+   "about": "Returns result of mempool acceptance tests indicating if raw transaction(s) (serialized, hex-encoded) would be accepted by mempool.",
+   "risk": "read"
+  },
+  {
+   "name": "utxoupdatepsbt",
+   "group": "Rawtransactions",
+   "usage": "utxoupdatepsbt \"psbt\" ( [\"\",{\"desc\":\"str\",\"range\":n or [n,n]},...] )",
+   "about": "Updates all segwit inputs and outputs in a PSBT with data from output descriptors, the UTXO set, txindex, or the mempool.",
+   "risk": "user"
+  },
+  {
+   "name": "enumeratesigners",
+   "group": "Signer",
+   "usage": "enumeratesigners",
+   "about": "Returns a list of external signers from -signer.",
+   "risk": "user"
+  },
+  {
+   "name": "createmultisig",
+   "group": "Util",
+   "usage": "createmultisig nrequired [\"key\",...] ( \"address_type\" )",
+   "about": "Creates a multi-signature address with n signatures of m keys required.",
+   "risk": "user"
+  },
+  {
+   "name": "deriveaddresses",
+   "group": "Util",
+   "usage": "deriveaddresses \"descriptor\" ( range )",
+   "about": "Derives one or more addresses corresponding to an output descriptor.",
+   "risk": "user"
+  },
+  {
+   "name": "estimatesmartfee",
+   "group": "Util",
+   "usage": "estimatesmartfee conf_target ( \"estimate_mode\" {\"fee_rate_estimator\":\"str\",\"verbosity\":n} )",
+   "about": "Estimates the approximate fee per kilobyte needed for a transaction to begin confirmation within conf_target blocks if possible and return the number of blocks for which the estimate is valid.",
+   "risk": "read"
+  },
+  {
+   "name": "getdescriptorinfo",
+   "group": "Util",
+   "usage": "getdescriptorinfo \"descriptor\"",
+   "about": "Analyses a descriptor.",
+   "risk": "read"
+  },
+  {
+   "name": "getindexinfo",
+   "group": "Util",
+   "usage": "getindexinfo ( \"index_name\" )",
+   "about": "Returns the status of one or all available indices currently running in the node.",
+   "risk": "read"
+  },
+  {
+   "name": "signmessagewithprivkey",
+   "group": "Util",
+   "usage": "signmessagewithprivkey \"privkey\" \"message\"",
+   "about": "Sign a message with the private key of an address",
+   "risk": "user"
+  },
+  {
+   "name": "validateaddress",
+   "group": "Util",
+   "usage": "validateaddress \"address\"",
+   "about": "Return information about the given bitcoin address.",
+   "risk": "read"
+  },
+  {
+   "name": "verifymessage",
+   "group": "Util",
+   "usage": "verifymessage \"address\" \"signature\" \"message\"",
+   "about": "Verify a signed message.",
+   "risk": "user"
+  },
+  {
+   "name": "abandontransaction",
+   "group": "Wallet",
+   "usage": "abandontransaction \"txid\"",
+   "about": "Mark in-wallet transaction <txid> as abandoned This will mark this transaction and all its in-wallet descendants as abandoned which will allow for their inputs to be respent.",
+   "risk": "user"
+  },
+  {
+   "name": "abortrescan",
+   "group": "Wallet",
+   "usage": "abortrescan",
+   "about": "Stops current wallet rescan triggered by an RPC call, e.g.",
+   "risk": "user"
+  },
+  {
+   "name": "addhdkey",
+   "group": "Wallet",
+   "usage": "addhdkey ( \"hdkey\" )",
+   "about": "Add a BIP 32 HD key to the wallet that can be used with 'createwalletdescriptor'",
+   "risk": "user"
+  },
+  {
+   "name": "backupwallet",
+   "group": "Wallet",
+   "usage": "backupwallet \"destination\"",
+   "about": "Safely copies the current wallet file to the specified destination, which can either be a directory or a path with a filename.",
+   "risk": "user"
+  },
+  {
+   "name": "bumpfee",
+   "group": "Wallet",
+   "usage": "bumpfee \"txid\" ( options )",
+   "about": "Bumps the fee of a transaction T, replacing it with a new transaction B.",
+   "risk": "user"
+  },
+  {
+   "name": "createwallet",
+   "group": "Wallet",
+   "usage": "createwallet \"wallet_name\" ( disable_private_keys blank \"passphrase\" avoid_reuse descriptors load_on_startup external_signer )",
+   "about": "Creates and loads a new wallet.",
+   "risk": "user"
+  },
+  {
+   "name": "createwalletdescriptor",
+   "group": "Wallet",
+   "usage": "createwalletdescriptor \"type\" ( {\"internal\":bool,\"hdkey\":\"str\",...} )",
+   "about": "Creates the wallet's descriptor for the given address type.",
+   "risk": "user"
+  },
+  {
+   "name": "derivehdkey",
+   "group": "Wallet",
+   "usage": "derivehdkey \"path\" ( {\"private\":bool,\"hdkey\":\"str\",...} )",
+   "about": "Derive extended public or private key from HD key in the wallet at a given path.",
+   "risk": "user"
+  },
+  {
+   "name": "encryptwallet",
+   "group": "Wallet",
+   "usage": "encryptwallet \"passphrase\"",
+   "about": "Encrypts the wallet with 'passphrase'.",
+   "risk": "user"
+  },
+  {
+   "name": "exportwatchonlywallet",
+   "group": "Wallet",
+   "usage": "exportwatchonlywallet \"destination\"",
+   "about": "Creates a wallet file at the specified destination containing a watchonly version of the current wallet.",
+   "risk": "user"
+  },
+  {
+   "name": "getaddressesbylabel",
+   "group": "Wallet",
+   "usage": "getaddressesbylabel \"label\"",
+   "about": "Returns the list of addresses assigned the specified label.",
+   "risk": "user"
+  },
+  {
+   "name": "getaddressinfo",
+   "group": "Wallet",
+   "usage": "getaddressinfo \"address\"",
+   "about": "Return information about the given bitcoin address.",
+   "risk": "user"
+  },
+  {
+   "name": "getbalance",
+   "group": "Wallet",
+   "usage": "getbalance ( \"dummy\" minconf include_watchonly avoid_reuse )",
+   "about": "Returns the total available balance.",
+   "risk": "user"
+  },
+  {
+   "name": "getbalances",
+   "group": "Wallet",
+   "usage": "getbalances",
+   "about": "Returns an object with all balances in BTC.",
+   "risk": "user"
+  },
+  {
+   "name": "gethdkeys",
+   "group": "Wallet",
+   "usage": "gethdkeys ( {\"active_only\":bool,\"private\":bool,...} )",
+   "about": "List all BIP 32 HD keys in the wallet and which descriptors use them.",
+   "risk": "user"
+  },
+  {
+   "name": "getnewaddress",
+   "group": "Wallet",
+   "usage": "getnewaddress ( \"label\" \"address_type\" )",
+   "about": "Returns a new Bitcoin address for receiving payments.",
+   "risk": "user"
+  },
+  {
+   "name": "getrawchangeaddress",
+   "group": "Wallet",
+   "usage": "getrawchangeaddress ( \"address_type\" )",
+   "about": "Returns a new Bitcoin address, for receiving change.",
+   "risk": "user"
+  },
+  {
+   "name": "getreceivedbyaddress",
+   "group": "Wallet",
+   "usage": "getreceivedbyaddress \"address\" ( minconf include_immature_coinbase )",
+   "about": "Returns the total amount received by the given address in transactions with at least minconf confirmations.",
+   "risk": "user"
+  },
+  {
+   "name": "getreceivedbylabel",
+   "group": "Wallet",
+   "usage": "getreceivedbylabel \"label\" ( minconf include_immature_coinbase )",
+   "about": "Returns the total amount received by addresses with <label> in transactions with at least [minconf] confirmations.",
+   "risk": "user"
+  },
+  {
+   "name": "gettransaction",
+   "group": "Wallet",
+   "usage": "gettransaction \"txid\" ( include_watchonly verbose )",
+   "about": "Get detailed information about in-wallet transaction <txid>",
+   "risk": "user"
+  },
+  {
+   "name": "getwalletinfo",
+   "group": "Wallet",
+   "usage": "getwalletinfo",
+   "about": "Returns an object containing various wallet state info.",
+   "risk": "user"
+  },
+  {
+   "name": "importdescriptors",
+   "group": "Wallet",
+   "usage": "importdescriptors requests",
+   "about": "Import descriptors.",
+   "risk": "user"
+  },
+  {
+   "name": "importprunedfunds",
+   "group": "Wallet",
+   "usage": "importprunedfunds \"rawtransaction\" \"txoutproof\"",
+   "about": "Imports funds without rescan.",
+   "risk": "user"
+  },
+  {
+   "name": "keypoolrefill",
+   "group": "Wallet",
+   "usage": "keypoolrefill ( newsize )",
+   "about": "Refills each descriptor keypool in the wallet up to the specified number of new keys.",
+   "risk": "user"
+  },
+  {
+   "name": "listaddressgroupings",
+   "group": "Wallet",
+   "usage": "listaddressgroupings",
+   "about": "Lists groups of addresses which have had their common ownership made public by common use as inputs or as the resulting change in past transactions",
+   "risk": "user"
+  },
+  {
+   "name": "listdescriptors",
+   "group": "Wallet",
+   "usage": "listdescriptors ( private )",
+   "about": "List all descriptors present in a wallet.",
+   "risk": "user"
+  },
+  {
+   "name": "listlabels",
+   "group": "Wallet",
+   "usage": "listlabels ( \"purpose\" )",
+   "about": "Returns the list of all labels, or labels that are assigned to addresses with a specific purpose.",
+   "risk": "user"
+  },
+  {
+   "name": "listlockunspent",
+   "group": "Wallet",
+   "usage": "listlockunspent",
+   "about": "Returns list of temporarily unspendable outputs.",
+   "risk": "user"
+  },
+  {
+   "name": "listreceivedbyaddress",
+   "group": "Wallet",
+   "usage": "listreceivedbyaddress ( minconf include_empty include_watchonly \"address_filter\" include_immature_coinbase )",
+   "about": "List balances by receiving address.",
+   "risk": "user"
+  },
+  {
+   "name": "listreceivedbylabel",
+   "group": "Wallet",
+   "usage": "listreceivedbylabel ( minconf include_empty include_watchonly include_immature_coinbase )",
+   "about": "List received transactions by label.",
+   "risk": "user"
+  },
+  {
+   "name": "listsinceblock",
+   "group": "Wallet",
+   "usage": "listsinceblock ( \"blockhash\" target_confirmations include_watchonly include_removed include_change \"label\" )",
+   "about": "Get all transactions in blocks since block [blockhash], or all transactions if omitted.",
+   "risk": "user"
+  },
+  {
+   "name": "listtransactions",
+   "group": "Wallet",
+   "usage": "listtransactions ( \"label\" count skip include_watchonly )",
+   "about": "If a label name is provided, this will return only incoming transactions paying to addresses with the specified label.",
+   "risk": "user"
+  },
+  {
+   "name": "listunspent",
+   "group": "Wallet",
+   "usage": "listunspent ( minconf maxconf [\"address\",...] include_unsafe query_options )",
+   "about": "Returns array of unspent transaction outputs with between minconf and maxconf (inclusive) confirmations.",
+   "risk": "user"
+  },
+  {
+   "name": "listwalletdir",
+   "group": "Wallet",
+   "usage": "listwalletdir",
+   "about": "Returns a list of wallets in the wallet directory.",
+   "risk": "read"
+  },
+  {
+   "name": "listwallets",
+   "group": "Wallet",
+   "usage": "listwallets",
+   "about": "Returns a list of currently loaded wallets.",
+   "risk": "read"
+  },
+  {
+   "name": "loadwallet",
+   "group": "Wallet",
+   "usage": "loadwallet \"filename\" ( load_on_startup )",
+   "about": "Loads a wallet from a wallet file or directory.",
+   "risk": "user"
+  },
+  {
+   "name": "lockunspent",
+   "group": "Wallet",
+   "usage": "lockunspent unlock ( [{\"txid\":\"hex\",\"vout\":n},...] persistent )",
+   "about": "Updates list of temporarily unspendable outputs.",
+   "risk": "user"
+  },
+  {
+   "name": "migratewallet",
+   "group": "Wallet",
+   "usage": "migratewallet ( \"wallet_name\" \"passphrase\" load_wallet )",
+   "about": "Migrate the wallet to a descriptor wallet.",
+   "risk": "user"
+  },
+  {
+   "name": "psbtbumpfee",
+   "group": "Wallet",
+   "usage": "psbtbumpfee \"txid\" ( options )",
+   "about": "Bumps the fee of a transaction T, replacing it with a new transaction B.",
+   "risk": "user"
+  },
+  {
+   "name": "removeprunedfunds",
+   "group": "Wallet",
+   "usage": "removeprunedfunds \"txid\"",
+   "about": "(DEPRECATED) This feature will be removed in the next major release.",
+   "risk": "user"
+  },
+  {
+   "name": "rescanblockchain",
+   "group": "Wallet",
+   "usage": "rescanblockchain ( start_height stop_height )",
+   "about": "Rescan the local blockchain for wallet related transactions.",
+   "risk": "user"
+  },
+  {
+   "name": "restorewallet",
+   "group": "Wallet",
+   "usage": "restorewallet \"wallet_name\" \"backup_file\" ( load_on_startup )",
+   "about": "Restores and loads a wallet from backup.",
+   "risk": "user"
+  },
+  {
+   "name": "send",
+   "group": "Wallet",
+   "usage": "send [{\"address\":amount,...},{\"data\":\"hex\"},...] ( conf_target \"estimate_mode\" fee_rate options version )",
+   "about": "Send a transaction.",
+   "risk": "user"
+  },
+  {
+   "name": "sendall",
+   "group": "Wallet",
+   "usage": "sendall [\"address\",{\"address\":amount,...},...] ( conf_target \"estimate_mode\" fee_rate options )",
+   "about": "Spend the value of all (or specific) confirmed UTXOs and unconfirmed change in the wallet to one or more recipients.",
+   "risk": "user"
+  },
+  {
+   "name": "sendmany",
+   "group": "Wallet",
+   "usage": "sendmany ( \"\" ) {\"address\":amount,...} ( minconf \"comment\" [\"address\",...] replaceable conf_target \"estimate_mode\" fee_rate verbose )",
+   "about": "Send multiple times.",
+   "risk": "user"
+  },
+  {
+   "name": "sendtoaddress",
+   "group": "Wallet",
+   "usage": "sendtoaddress \"address\" amount ( \"comment\" \"comment_to\" subtractfeefromamount replaceable conf_target \"estimate_mode\" avoid_reuse fee_rate verbose )",
+   "about": "Send an amount to a given address.",
+   "risk": "user"
+  },
+  {
+   "name": "setlabel",
+   "group": "Wallet",
+   "usage": "setlabel \"address\" \"label\"",
+   "about": "Sets the label associated with the given address.",
+   "risk": "user"
+  },
+  {
+   "name": "setwalletflag",
+   "group": "Wallet",
+   "usage": "setwalletflag \"flag\" ( value )",
+   "about": "Change the state of the given wallet flag for a wallet.",
+   "risk": "user"
+  },
+  {
+   "name": "signmessage",
+   "group": "Wallet",
+   "usage": "signmessage \"address\" \"message\"",
+   "about": "Sign a message with the private key of an address Requires wallet passphrase to be set with walletpassphrase call if wallet is encrypted.",
+   "risk": "user"
+  },
+  {
+   "name": "signrawtransactionwithwallet",
+   "group": "Wallet",
+   "usage": "signrawtransactionwithwallet \"hexstring\" ( [{\"txid\":\"hex\",\"vout\":n,\"scriptPubKey\":\"hex\",\"redeemScript\":\"hex\",\"witnessScript\":\"hex\",\"amount\":amount},...] \"sighashtype\" )",
+   "about": "Sign inputs for raw transaction (serialized, hex-encoded).",
+   "risk": "user"
+  },
+  {
+   "name": "simulaterawtransaction",
+   "group": "Wallet",
+   "usage": "simulaterawtransaction [\"rawtx\",...] ( {\"include_watchonly\":bool,...} )",
+   "about": "Calculate the balance change resulting in the signing and broadcasting of the given transaction(s).",
+   "risk": "user"
+  },
+  {
+   "name": "unloadwallet",
+   "group": "Wallet",
+   "usage": "unloadwallet ( \"wallet_name\" load_on_startup )",
+   "about": "Unloads the wallet referenced by the request endpoint or the wallet_name argument.",
+   "risk": "user"
+  },
+  {
+   "name": "walletcreatefundedpsbt",
+   "group": "Wallet",
+   "usage": "walletcreatefundedpsbt ( [{\"txid\":\"hex\",\"vout\":n,\"sequence\":n,\"weight\":n},...] ) [{\"address\":amount,...},{\"data\":\"hex\"},...] ( locktime options bip32derivs version psbt_version )",
+   "about": "Creates and funds a transaction in the Partially Signed Transaction format.",
+   "risk": "user"
+  },
+  {
+   "name": "walletdisplayaddress",
+   "group": "Wallet",
+   "usage": "walletdisplayaddress \"address\"",
+   "about": "Display address on an external signer for verification.",
+   "risk": "user"
+  },
+  {
+   "name": "walletlock",
+   "group": "Wallet",
+   "usage": "walletlock",
+   "about": "Removes the wallet encryption key from memory, locking the wallet.",
+   "risk": "user"
+  },
+  {
+   "name": "walletpassphrase",
+   "group": "Wallet",
+   "usage": "walletpassphrase \"passphrase\" timeout",
+   "about": "Stores the wallet decryption key in memory for 'timeout' seconds.",
+   "risk": "user"
+  },
+  {
+   "name": "walletpassphrasechange",
+   "group": "Wallet",
+   "usage": "walletpassphrasechange \"oldpassphrase\" \"newpassphrase\"",
+   "about": "Changes the wallet passphrase from 'oldpassphrase' to 'newpassphrase'.",
+   "risk": "user"
+  },
+  {
+   "name": "walletprocesspsbt",
+   "group": "Wallet",
+   "usage": "walletprocesspsbt \"psbt\" ( sign \"sighashtype\" bip32derivs finalize )",
+   "about": "Update a PSBT with input information from our wallet and then sign inputs that we can sign for.",
+   "risk": "user"
+  },
+  {
+   "name": "getzmqnotifications",
+   "group": "Zmq",
+   "usage": "getzmqnotifications",
+   "about": "Returns information about the active ZeroMQ notifications.",
+   "risk": "read"
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "version": "ord 0.29.2",
+ "methods": [
+  { "name": "status", "group": "Server", "usage": "status", "about": "Height of the index, what it indexes, and counts of inscriptions and runes.", "risk": "read" },
+  { "name": "blockcount", "group": "Blocks", "usage": "blockcount", "about": "How many blocks are indexed.", "risk": "read" },
+  { "name": "blockheight", "group": "Blocks", "usage": "blockheight", "about": "Height of the newest indexed block.", "risk": "read" },
+  { "name": "blockhash", "group": "Blocks", "usage": "blockhash [height]", "about": "Hash of the newest block, or of the block at a height.", "risk": "read" },
+  { "name": "blocktime", "group": "Blocks", "usage": "blocktime", "about": "Time of the newest indexed block, in Unix seconds.", "risk": "read" },
+  { "name": "block", "group": "Blocks", "usage": "block <height or hash>", "about": "One block with its transactions and inscriptions.", "risk": "read" },
+  { "name": "blocks", "group": "Blocks", "usage": "blocks", "about": "The newest blocks and their featured inscriptions.", "risk": "read" },
+  { "name": "tx", "group": "Transactions", "usage": "tx <txid>", "about": "One transaction, with its inscriptions and etched rune.", "risk": "read" },
+  { "name": "decode", "group": "Transactions", "usage": "decode <txid>", "about": "The inscriptions and runestone inside a transaction.", "risk": "read" },
+  { "name": "output", "group": "Transactions", "usage": "output <txid:index>", "about": "One output: value, address, inscriptions and runes it holds.", "risk": "read" },
+  { "name": "inscription", "group": "Ordinals", "usage": "inscription <id or number>", "about": "One inscription: content type, owner output, parents and children.", "risk": "read" },
+  { "name": "inscriptions", "group": "Ordinals", "usage": "inscriptions [page]", "about": "The newest inscriptions, a page at a time.", "risk": "read" },
+  { "name": "sat", "group": "Ordinals", "usage": "sat <number or name>", "about": "One satoshi: name, block, rarity and, with the sat index, where it is.", "risk": "read" },
+  { "name": "rune", "group": "Runes", "usage": "rune <NAME>", "about": "One rune: supply, mints, divisibility and terms.", "risk": "read" },
+  { "name": "runes", "group": "Runes", "usage": "runes [page]", "about": "The newest runes, a page at a time.", "risk": "read" },
+  { "name": "address", "group": "Addresses", "usage": "address <address>", "about": "What an address holds. Needs the 'Plus addresses' mode.", "risk": "read" }
+ ]
+}

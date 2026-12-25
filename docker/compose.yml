@@ -1,0 +1,167 @@
+# Every node the dashboard can run. Each one is its own service, so you can start only what you need:
+#
+#   docker compose -f docker/compose.yml up -d btc-regtest
+#
+# The dashboard runs these same commands for you and writes your choices (mode, ports, cache) to
+# data/nodes.env. Everything listens on 127.0.0.1 only. Data lives in named Docker volumes, never in
+# a shared folder: databases in a shared exFAT folder can get corrupted.
+name: bitcoiner
+
+x-bitcoin: &bitcoin
+  image: bitcoin/bitcoin:32.1@sha256:4c7b3041e3be2f48ed8422d235067d583f5bc37d157682932a29fa4f437dfec8
+  restart: unless-stopped
+  stop_grace_period: 10m # bitcoind writes its cache to disk before it stops
+  logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+
+x-lnd: &lnd
+  image: lightninglabs/lnd:v0.22.0-beta@sha256:eb31adb18f542bf595e0b6bb8b21c7542efe97ea1b23aea8dc29f16bb8743628
+  restart: unless-stopped
+  stop_grace_period: 2m
+  logging: *logging
+
+x-ord: &ord
+  build: ./ord
+  image: bitcoiner/ord:0.29.2
+  restart: unless-stopped
+  stop_grace_period: 5m
+  logging: *logging
+
+services:
+  # ------------------------------------------------------------------ Bitcoin Core
+  btc-mainnet:
+    <<: *bitcoin
+    command: >-
+      -chain=main -server=1 -printtoconsole=1 -rpccookieperms=all
+      -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 -rpcport=8332
+      -zmqpubrawblock=tcp://0.0.0.0:28332 -zmqpubrawtx=tcp://0.0.0.0:28333
+      ${BTC_MAINNET_ARGS:--prune=10000}
+    volumes: ["btc-mainnet:/home/bitcoin/.bitcoin"]
+    ports: ["127.0.0.1:${BTC_MAINNET_PORT:-8332}:8332"]
+
+  btc-signet:
+    <<: *bitcoin
+    command: >-
+      -chain=signet -server=1 -printtoconsole=1 -rpccookieperms=all
+      -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 -rpcport=38332
+      -zmqpubrawblock=tcp://0.0.0.0:28332 -zmqpubrawtx=tcp://0.0.0.0:28333
+      ${BTC_SIGNET_ARGS:--txindex=1}
+    volumes: ["btc-signet:/home/bitcoin/.bitcoin"]
+    ports: ["127.0.0.1:${BTC_SIGNET_PORT:-38332}:38332"]
+
+  btc-testnet4:
+    <<: *bitcoin
+    command: >-
+      -chain=testnet4 -server=1 -printtoconsole=1 -rpccookieperms=all
+      -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 -rpcport=48332
+      -zmqpubrawblock=tcp://0.0.0.0:28332 -zmqpubrawtx=tcp://0.0.0.0:28333
+      ${BTC_TESTNET4_ARGS:--txindex=1}
+    volumes: ["btc-testnet4:/home/bitcoin/.bitcoin"]
+    ports: ["127.0.0.1:${BTC_TESTNET4_PORT:-48332}:48332"]
+
+  btc-regtest:
+    <<: *bitcoin
+    command: >-
+      -chain=regtest -server=1 -printtoconsole=1 -rpccookieperms=all -fallbackfee=0.0001
+      -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 -rpcport=18443
+      -zmqpubrawblock=tcp://0.0.0.0:28332 -zmqpubrawtx=tcp://0.0.0.0:28333
+      ${BTC_REGTEST_ARGS:--txindex=1}
+    volumes: ["btc-regtest:/home/bitcoin/.bitcoin"]
+    ports: ["127.0.0.1:${BTC_REGTEST_PORT:-18443}:18443"]
+
+  # ------------------------------------------------------------------ Lightning (LND)
+  # Mainnet has a real wallet: you create it yourself in a terminal and write down its 24 words.
+  # The test networks use noseedbackup: the wallet is made for you, with no seed to back up.
+  lnd-mainnet:
+    <<: *lnd
+    command: >-
+      --bitcoin.mainnet --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
+      --tlsextradomain=lnd-mainnet --tlsextradomain=localhost
+      ${LND_MAINNET_ARGS:---bitcoin.node=neutrino --fee.url=https://nodes.lightning.computer/fees/v1/btc-fee-estimates.json}
+    volumes: ["lnd-mainnet:/root/.lnd", "btc-mainnet:/bitcoin:ro"]
+    ports: ["127.0.0.1:${LND_MAINNET_PORT:-10010}:10009", "127.0.0.1:${LND_MAINNET_REST_PORT:-8082}:8080"]
+
+  lnd-signet:
+    <<: *lnd
+    command: >-
+      --bitcoin.signet --noseedbackup --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
+      --tlsextradomain=lnd-signet --tlsextradomain=localhost
+      ${LND_SIGNET_ARGS:---bitcoin.node=neutrino}
+    volumes: ["lnd-signet:/root/.lnd", "btc-signet:/bitcoin:ro"]
+    ports: ["127.0.0.1:${LND_SIGNET_PORT:-10009}:10009", "127.0.0.1:${LND_SIGNET_REST_PORT:-8081}:8080"]
+
+  lnd-testnet4:
+    <<: *lnd
+    command: >-
+      --bitcoin.testnet4 --noseedbackup --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
+      --tlsextradomain=lnd-testnet4 --tlsextradomain=localhost
+      ${LND_TESTNET4_ARGS:---bitcoin.node=neutrino}
+    volumes: ["lnd-testnet4:/root/.lnd", "btc-testnet4:/bitcoin:ro"]
+    ports: ["127.0.0.1:${LND_TESTNET4_PORT:-10011}:10009", "127.0.0.1:${LND_TESTNET4_REST_PORT:-8083}:8080"]
+
+  lnd-regtest:
+    <<: *lnd
+    command: >-
+      --bitcoin.regtest --noseedbackup --listen=0.0.0.0:9735 --rpclisten=0.0.0.0:10009 --restlisten=0.0.0.0:8080
+      --tlsextradomain=lnd-regtest --tlsextradomain=localhost
+      --bitcoin.node=bitcoind --bitcoind.rpchost=btc-regtest:18443 --bitcoind.rpccookie=/bitcoin/regtest/.cookie
+      --bitcoind.zmqpubrawblock=tcp://btc-regtest:28332 --bitcoind.zmqpubrawtx=tcp://btc-regtest:28333
+    volumes: ["lnd-regtest:/root/.lnd", "btc-regtest:/bitcoin:ro"]
+    ports: ["127.0.0.1:${LND_REGTEST_PORT:-10012}:10009", "127.0.0.1:${LND_REGTEST_REST_PORT:-8084}:8080"]
+
+  # ------------------------------------------------------------------ ord (inscriptions and runes)
+  # Needs its Bitcoin node in full mode with the transaction index. The first start builds ord from
+  # source, because there is no ready-made ord image for Apple silicon.
+  ord-mainnet:
+    <<: *ord
+    command: >-
+      --chain mainnet --bitcoin-rpc-url http://btc-mainnet:8332 --cookie-file /bitcoin/.cookie --data-dir /data
+      ${ORD_MAINNET_ARGS:---index /data/runes.redb --index-runes} server --http --http-port 80
+    volumes: ["ord-mainnet:/data", "btc-mainnet:/bitcoin:ro"]
+    ports: ["127.0.0.1:${ORD_MAINNET_PORT:-8085}:80"]
+
+  ord-signet:
+    <<: *ord
+    command: >-
+      --chain signet --bitcoin-rpc-url http://btc-signet:38332 --cookie-file /bitcoin/signet/.cookie --data-dir /data
+      ${ORD_SIGNET_ARGS:---index /data/runes.redb --index-runes} server --http --http-port 80
+    volumes: ["ord-signet:/data", "btc-signet:/bitcoin:ro"]
+    ports: ["127.0.0.1:${ORD_SIGNET_PORT:-8086}:80"]
+
+  ord-testnet4:
+    <<: *ord
+    command: >-
+      --chain testnet4 --bitcoin-rpc-url http://btc-testnet4:48332 --cookie-file /bitcoin/testnet4/.cookie --data-dir /data
+      ${ORD_TESTNET4_ARGS:---index /data/runes.redb --index-runes} server --http --http-port 80
+    volumes: ["ord-testnet4:/data", "btc-testnet4:/bitcoin:ro"]
+    ports: ["127.0.0.1:${ORD_TESTNET4_PORT:-8080}:80"]
+
+  ord-regtest:
+    <<: *ord
+    command: >-
+      --chain regtest --bitcoin-rpc-url http://btc-regtest:18443 --cookie-file /bitcoin/regtest/.cookie --data-dir /data
+      ${ORD_REGTEST_ARGS:---index /data/runes.redb --index-runes} server --http --http-port 80
+    volumes: ["ord-regtest:/data", "btc-regtest:/bitcoin:ro"]
+    ports: ["127.0.0.1:${ORD_REGTEST_PORT:-8087}:80"]
+
+  # ------------------------------------------------------------------ Nostr relay
+  nostr-relay:
+    image: dockurr/strfry:1.1.3@sha256:599ab3500dbfbe6cb78c668e1892cd9802c192d066df4660e8e3175034a8344d
+    restart: unless-stopped
+    logging: *logging
+    volumes: ["nostr-relay:/app/strfry-db", "./strfry/strfry.conf:/etc/strfry.conf:ro"]
+    ports: ["127.0.0.1:${NOSTR_RELAY_PORT:-7777}:7777"]
+
+volumes:
+  btc-mainnet:
+  btc-signet:
+  btc-testnet4:
+  btc-regtest:
+  lnd-mainnet:
+  lnd-signet:
+  lnd-testnet4:
+  lnd-regtest:
+  ord-mainnet:
+  ord-signet:
+  ord-testnet4:
+  ord-regtest:
+  nostr-relay:

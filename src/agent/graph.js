@@ -1,0 +1,170 @@
+// The agent, as a LangGraph.js graph:
+//
+//   think ──(no tool calls)──▶ end
+//     ▲  └──(tool calls)──▶ approve ──▶ act ──┐
+//     └────────────────────────────────────────┘
+//
+// think    the model reads the conversation and either answers or picks tools
+// approve  code checks each call; when one needs the user's yes, the graph pauses with interrupt()
+// act      runs the approved calls and hands their results back to the model
+//
+// One more check, in code: small models sometimes say "I started it" without calling anything. Such
+// an answer goes back to think once, with a note that nothing has happened.
+import { Annotation, Command, END, MemorySaver, START, StateGraph, interrupt, messagesStateReducer } from '@langchain/langgraph';
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import * as z from 'zod';
+import { brief } from '../advisor.js';
+import { snapshot } from '../nodes.js';
+import { SYSTEM, withSetup, withoutSetup } from './prompt.js';
+import { TOOLS, prepare, runTool, toolByName } from './tools.js';
+
+// LangChain sends conversations to LangSmith when these are set in the terminal. Never from here.
+for (const k of ['LANGSMITH_TRACING', 'LANGSMITH_TRACING_V2', 'LANGCHAIN_TRACING', 'LANGCHAIN_TRACING_V2']) delete process.env[k];
+
+const MAX_ROUNDS = 8; // model calls in one turn
+const KEEP_MESSAGES = 24;
+
+export const toolSpecs = TOOLS.map((t) => {
+  const { $schema, ...parameters } = z.toJSONSchema(t.input);
+  return { type: 'function', function: { name: t.name, description: t.about, parameters } };
+});
+
+const State = Annotation.Root({
+  messages: Annotation({ reducer: messagesStateReducer, default: () => [] }),
+  rounds: Annotation({ reducer: (_, next) => next, default: () => 0 }),
+  decisions: Annotation({ reducer: (_, next) => next, default: () => ({}) }),
+  corrected: Annotation({ reducer: (_, next) => next, default: () => false }),
+});
+
+const CLAIMS = /\b(I('ve| have)?( now| just| successfully)* (started|stopped|restarted|deleted|changed|mined|opened|launched)|(He|he) (iniciado|arrancado|detenido|parado|apagado|reiniciado|borrado|eliminado|cambiado|minado|abierto|lanzado|puesto en marcha))\b|(^|[.!\n¡] *)(Inicié|Arranqué|Detuve|Paré|Apagué|Reinicié|Borré|Eliminé|Cambié|Miné|Abrí|Done\b|Listo\b|Hecho\b|Started |Starting |Stopping |Iniciando |Arrancando )/;
+/** An answer that says something was done, in a turn where no tool ran. */
+export function claimsTooMuch(messages) {
+  const last = messages.at(-1);
+  if (last.getType() !== 'ai' || last.tool_calls?.length) return false;
+  const turn = messages.slice(messages.findLastIndex(isUser));
+  return !turn.some((m) => m.getType() === 'tool') && CLAIMS.test(textOf(last));
+}
+const CORRECTION = '(Note from the dashboard, not from the user.) You called no tool, so nothing has been done yet. If the user asked for an action, call the tool now. If not, answer again without saying that you did something. Answer in the language of the user.';
+
+export const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
+const isUser = (m) => m.getType() === 'human' && m.name !== 'dashboard';
+const keyOf = (c) => `${c.name} ${JSON.stringify(c.args || {})}`;
+
+/** What the model sees: recent messages only, one setup block (the newest), and old tool results cut short. */
+export function forModel(messages, { padToolCalls = false } = {}) {
+  // Start at a message of the user, and never cut into the turn in progress.
+  const now = messages.findLastIndex(isUser);
+  const from = messages.findIndex((m, i) => isUser(m) && (i >= messages.length - KEEP_MESSAGES || i === now));
+  const list = messages.slice(Math.max(from, 0));
+  const last = list.findLastIndex(isUser);
+  return [new SystemMessage(SYSTEM), ...list.map((m, i) => {
+    const type = m.getType();
+    if (type === 'human' && i !== last) return new HumanMessage(withoutSetup(textOf(m))); // also drops the name, which some servers refuse
+    if (type === 'tool' && i < last && textOf(m).length > 500) return new ToolMessage({ content: `${textOf(m).slice(0, 500)}\n... (cut)`, tool_call_id: m.tool_call_id, name: m.name });
+    // LFM3 repeats a finished call when an earlier tool-call turn has empty text (llama.cpp issue 34360).
+    if (padToolCalls && type === 'ai' && m.tool_calls?.length && !textOf(m)) return new AIMessage({ content: ' ', tool_calls: m.tool_calls });
+    return m;
+  })];
+}
+
+/** getModel() → { chat, padToolCalls }: a LangChain chat model, looked up on each turn so it can change. */
+export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare: check = prepare, runTool: execute = runTool } = {}) {
+  async function think(state, config) {
+    const { chat, padToolCalls } = getModel();
+    // On the last allowed round the model may not call tools, so the turn always ends in an answer.
+    const lastRound = state.rounds >= MAX_ROUNDS - 1;
+    const model = chat.bindTools(toolSpecs, lastRound ? { tool_choice: 'none' } : undefined);
+    let reply = await model.invoke(forModel(state.messages, { padToolCalls }), config);
+    if (lastRound && reply.tool_calls?.length) reply = new AIMessage(textOf(reply) || 'I tried several steps and stopped before finishing. Tell me which part to do first.');
+    return { messages: [reply], rounds: state.rounds + 1 };
+  }
+
+  // Only reads, so it is safe that LangGraph runs it again from the top after the user answers.
+  async function approve(state) {
+    const calls = state.messages.at(-1).tool_calls;
+    const asks = [];
+    for (const c of calls) {
+      const p = await check(c.name, c.args);
+      if (p.ask) asks.push({ id: c.id, tool: c.name, ...p.ask });
+    }
+    if (!asks.length) return { decisions: {} };
+    return { decisions: interrupt({ asks }) }; // { [call id]: 'yes' | 'no' }
+  }
+
+  async function act(state, config) {
+    const last = state.messages.at(-1);
+    const turnStart = state.messages.findLastIndex(isUser);
+    // Calls that worked in this turn. One that changes something makes earlier answers old, so those may run again.
+    const done = new Set();
+    const worked = (c) => { if (!toolByName(c.name)?.read && c.name !== 'call_method') done.clear(); done.add(keyOf(c)); };
+    const made = new Map(state.messages.slice(turnStart, -1).flatMap((m) => m.tool_calls || []).map((c) => [c.id, c]));
+    for (const m of state.messages.slice(turnStart, -1)) if (m.getType() === 'tool' && m.status !== 'error' && made.has(m.tool_call_id)) worked(made.get(m.tool_call_id));
+    const out = [];
+    for (const c of last.tool_calls) {
+      const label = toolByName(c.name)?.label || c.name;
+      const say = (status, text) => config.writer?.({ type: 'tool', id: c.id, name: c.name, label, args: c.args, status, text });
+      let result;
+      if (done.has(keyOf(c))) result = { ok: true, text: 'You already made this exact call in this turn, and its result is above. Do not call it again. Tell the user the result now.' };
+      else if (state.decisions[c.id] === 'no') result = { ok: false, text: 'The user said no. Do not try again. Ask what they would like instead.' };
+      else {
+        say('running');
+        const p = await check(c.name, c.args);
+        // Things may have changed while the user was deciding, so an unapproved risk still stops here.
+        if (p.error) result = { ok: false, text: p.error };
+        else if (p.ask && state.decisions[c.id] !== 'yes') result = { ok: false, text: 'This needs the approval of the user, and they have not given it.' };
+        else result = await execute(c.name, p.args);
+      }
+      if (result.ok && !done.has(keyOf(c))) worked(c);
+      say(result.ok ? 'done' : 'failed', result.text);
+      out.push(new ToolMessage({ content: result.text, tool_call_id: c.id, name: c.name, status: result.ok ? 'success' : 'error' }));
+    }
+    return { messages: out };
+  }
+
+  return new StateGraph(State)
+    .addNode('think', think).addNode('approve', approve).addNode('act', act)
+    .addEdge(START, 'think')
+    .addNode('correct', async () => ({ messages: [new HumanMessage({ content: CORRECTION, name: 'dashboard' })], corrected: true }))
+    .addConditionalEdges('think', (s) => (s.messages.at(-1).tool_calls?.length ? 'approve' : !s.corrected && claimsTooMuch(s.messages) ? 'correct' : END), ['approve', 'correct', END])
+    .addEdge('correct', 'think')
+    .addEdge('approve', 'act').addEdge('act', 'think')
+    .compile({ checkpointer });
+}
+
+/**
+ * Runs one turn, or resumes a paused one, and reports it through emit():
+ *   step { node }, token { text }, tool { id, label, status, text }, approval { asks }, answer { text }
+ */
+export async function runTurn(graph, threadId, { text, decisions, setup }, emit, signal) {
+  const config = { configurable: { thread_id: threadId }, recursionLimit: 60, signal };
+  let input;
+  if (decisions) input = new Command({ resume: decisions });
+  else {
+    // A new message while an approval waits means the user moved on: answer the open calls with a no.
+    const now = await graph.getState(config);
+    if (now.next.length) {
+      const last = now.values.messages?.at(-1);
+      if (last?.tool_calls?.length) {
+        await graph.updateState(config, { messages: last.tool_calls.map((c) => new ToolMessage({ content: 'The user did not answer and wrote something else.', tool_call_id: c.id, name: c.name })), decisions: {} }, 'act');
+      }
+    }
+    input = { messages: [new HumanMessage(withSetup(setup ?? brief(await snapshot()), text))], rounds: 0, decisions: {}, corrected: false };
+  }
+  let answer = '';
+  for await (const [mode, part] of await graph.stream(input, { ...config, streamMode: ['updates', 'messages', 'custom'] })) {
+    if (mode === 'custom') emit(part);
+    else if (mode === 'messages') {
+      const [chunk, meta] = part;
+      const t = meta.langgraph_node === 'think' && chunk.getType() === 'ai' ? textOf(chunk) : '';
+      if (t) emit({ type: 'token', text: t });
+    } else {
+      if (part.__interrupt__) { emit({ type: 'approval', asks: part.__interrupt__[0].value.asks }); return { paused: true }; }
+      const name = Object.keys(part)[0];
+      emit({ type: 'step', node: name });
+      if (name === 'correct') { answer = ''; emit({ type: 'retract' }); }
+      if (name === 'think') { const m = part.think.messages[0]; if (!m.tool_calls?.length) answer = textOf(m).trim(); else emit({ type: 'calling' }); }
+    }
+  }
+  emit({ type: 'answer', text: answer || 'I have nothing to add. Ask me again in other words if that did not help.' });
+  return { paused: false, answer };
+}

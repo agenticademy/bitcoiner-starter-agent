@@ -1,0 +1,79 @@
+// The methods of every kind of node: search them, and call the ones the agent may call.
+import { readFileSync } from 'node:fs';
+import { containerName, docker, exec } from '../docker.js';
+import { nodeById } from '../catalog.js';
+import { getNode } from '../config.js';
+import { riskOf } from './risk.js';
+
+const load = (name) => JSON.parse(readFileSync(new URL(`./${name}.json`, import.meta.url), 'utf8'));
+export const RPC = { bitcoin: load('bitcoin'), lightning: load('lightning'), ord: load('ord'), nostr: load('nostr') };
+
+export const methodOf = (kind, name) => RPC[kind]?.methods.find((m) => m.name === name);
+export const riskFor = (kind, name) => (kind === 'bitcoin' || kind === 'lightning' ? riskOf(kind, name) : methodOf(kind, name)?.risk || 'user');
+
+export function searchMethods(kind, query = '') {
+  const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+  const scored = RPC[kind].methods.map((m) => {
+    const name = m.name.toLowerCase(), text = `${m.group} ${m.about}`.toLowerCase();
+    return { m, score: words.reduce((s, w) => s + (name === w ? 6 : name.includes(w) ? 3 : 0) + (text.includes(w.replace(/s$/, '')) ? 1 : 0), 0) };
+  });
+  return (words.length ? scored.filter((s) => s.score > 0).sort((a, b) => b.score - a.score) : scored).map((s) => s.m);
+}
+
+/** The exact command a person can paste in a terminal. */
+export function terminalCommand(node, method, params = []) {
+  const quoted = params.map((p) => (/^[\w.:=@/-]+$/.test(p) ? p : `'${String(p).replace(/'/g, `'\\''`)}'`)).join(' ');
+  const c = containerName(node.id), tail = `${method}${quoted ? ` ${quoted}` : ''}`;
+  if (node.kind === 'bitcoin') return `docker exec -it -u bitcoin ${c} bitcoin-cli -chain=${chainOf(node)} ${tail}`;
+  if (node.kind === 'lightning') return `docker exec -it ${c} lncli --network=${node.network} ${tail}`;
+  if (node.kind === 'nostr') return `docker exec -it -w /app ${c} ./${tail.startsWith('strfry') ? tail : `strfry ${tail}`}`;
+  return `curl -H 'Accept: application/json' http://127.0.0.1:${getNode(node.id).port || node.port}/${[method, ...params].join('/')}`;
+}
+
+const chainOf = (node) => (node.network === 'mainnet' ? 'main' : node.network);
+export const bitcoinCli = (node, args, opts = {}) => exec(node.id, ['bitcoin-cli', `-chain=${chainOf(node)}`, '-rpcclienttimeout=25', ...args], { user: 'bitcoin', timeout: 30000, ...opts });
+export const lncli = (node, args, opts = {}) => exec(node.id, ['lncli', `--network=${node.network}`, ...args], { timeout: 30000, ...opts });
+
+const cleanError = (text) => text.replace(/^\[lncli\]\s*/gm, '').replace(/rpc error: code = \w+ desc = /g, '').replace(/^error code: -?\d+\s*error message:\s*/i, '').trim().slice(0, 500);
+const parse = (text) => { try { return JSON.parse(text); } catch { return text; } };
+
+/** Calls a method and returns its result. Throws an Error a person can read. */
+export async function callMethod(id, method, params = []) {
+  const node = nodeById(id);
+  const args = params.map((p) => (typeof p === 'string' ? p : JSON.stringify(p)));
+  if (args.length > 12 || args.some((a) => a.length > 4000 || a.includes('\0'))) throw new Error('Too many or too long parameters.');
+  if (node.kind === 'bitcoin' || node.kind === 'lightning') {
+    if (!/^[a-z][a-z0-9._-]*$/i.test(method)) throw new Error('That is not a method name.');
+    // lncli's own options could point it at another node, or at a file.
+    if (node.kind === 'lightning' && args.some((a) => /^--?(rpcserver|lnddir|tlscertpath|no-macaroons|macaroon\w*|network|chain|profile|socksproxy|metadata|insecure)\b/.test(a))) throw new Error('That option is not allowed here.');
+    const r = await (node.kind === 'bitcoin' ? bitcoinCli : lncli)(node, [method, ...args]);
+    if (r.code !== 0) throw new Error(cleanError(r.err || r.out) || `${method} failed`);
+    return parse(r.out);
+  }
+  const port = getNode(id).port || node.port;
+  if (node.kind === 'ord') {
+    const path = [method, ...args].map(encodeURIComponent).join('/').replace(/%3A/gi, ':');
+    const r = await fetch(`http://127.0.0.1:${port}/${path}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+    const text = await r.text();
+    if (!r.ok) throw new Error(text.trim().slice(0, 300) || `ord answered ${r.status}: not found`);
+    return parse(text);
+  }
+  if (method === 'relay-info') return relayInfo(port);
+  const filter = JSON.stringify(parse(args[0] || '{}'));
+  if (!filter.startsWith('{')) throw new Error('The filter must be a JSON object, like {"kinds":[1]}.');
+  if (method === 'db-info') return (await inApp(id, ['info'])).out;
+  if (method === 'count') return Number((await inApp(id, ['scan', '--count', filter])).out) || 0;
+  if (method === 'scan') return (await inApp(id, ['scan', JSON.stringify({ ...JSON.parse(filter), limit: Math.min(JSON.parse(filter).limit || 20, 20) })])).out.split('\n').filter(Boolean).map(parse);
+  throw new Error(`Unknown method ${method}.`);
+}
+
+async function inApp(id, args) {
+  const r = await docker(['exec', '-w', '/app', containerName(id), './strfry', ...args], { timeout: 20000 });
+  if (r.code !== 0) throw new Error(cleanError(r.err).split('\n').pop());
+  return r;
+}
+export async function relayInfo(port) {
+  const r = await fetch(`http://127.0.0.1:${port}/`, { headers: { Accept: 'application/nostr+json' }, signal: AbortSignal.timeout(5000) });
+  if (!r.ok) throw new Error(`the relay answered ${r.status}`);
+  return r.json();
+}

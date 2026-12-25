@@ -1,0 +1,649 @@
+{
+ "version": "LND 0.22.0-beta",
+ "methods": [
+  {
+   "name": "getinfo",
+   "group": "General",
+   "usage": "getinfo [arguments...]",
+   "about": "Returns basic information related to the active daemon.",
+   "risk": "read"
+  },
+  {
+   "name": "getrecoveryinfo",
+   "group": "General",
+   "usage": "getrecoveryinfo [arguments...]",
+   "about": "Display information about an ongoing recovery attempt.",
+   "risk": "read"
+  },
+  {
+   "name": "debuglevel",
+   "group": "General",
+   "usage": "debuglevel [command options] [arguments...]",
+   "about": "Set the debug level.",
+   "risk": "change"
+  },
+  {
+   "name": "stop",
+   "group": "General",
+   "usage": "stop [arguments...]",
+   "about": "Stop and shutdown the daemon.",
+   "risk": "user"
+  },
+  {
+   "name": "version",
+   "group": "General",
+   "usage": "version [arguments...]",
+   "about": "Display lncli and lnd version info.",
+   "risk": "read"
+  },
+  {
+   "name": "autopilot",
+   "group": "Autopilot",
+   "usage": "autopilot command [command options] [arguments...]",
+   "about": "Interact with a running autopilot.",
+   "risk": "user"
+  },
+  {
+   "name": "openchannel",
+   "group": "Channels",
+   "usage": "openchannel [command options] node-key local-amt push-amt",
+   "about": "Open a channel to a node or an existing peer.",
+   "risk": "user"
+  },
+  {
+   "name": "batchopenchannel",
+   "group": "Channels",
+   "usage": "batchopenchannel [command options] channels-json",
+   "about": "Open multiple channels to existing peers in a single transaction.",
+   "risk": "user"
+  },
+  {
+   "name": "closechannel",
+   "group": "Channels",
+   "usage": "closechannel [command options] funding_txid output_index",
+   "about": "Close an existing channel.",
+   "risk": "user"
+  },
+  {
+   "name": "closeallchannels",
+   "group": "Channels",
+   "usage": "closeallchannels [command options] [arguments...]",
+   "about": "Close all existing channels.",
+   "risk": "user"
+  },
+  {
+   "name": "abandonchannel",
+   "group": "Channels",
+   "usage": "abandonchannel [command options] funding_txid [output_index]",
+   "about": "Abandons an existing channel.",
+   "risk": "user"
+  },
+  {
+   "name": "channelbalance",
+   "group": "Channels",
+   "usage": "channelbalance [arguments...]",
+   "about": "Returns the sum of the total available channel balance across all open channels.",
+   "risk": "read"
+  },
+  {
+   "name": "pendingchannels",
+   "group": "Channels",
+   "usage": "pendingchannels [command options] [arguments...]",
+   "about": "Display information pertaining to pending channels.",
+   "risk": "read"
+  },
+  {
+   "name": "listchannels",
+   "group": "Channels",
+   "usage": "listchannels [command options] [arguments...]",
+   "about": "List all open channels.",
+   "risk": "read"
+  },
+  {
+   "name": "closedchannels",
+   "group": "Channels",
+   "usage": "closedchannels [command options] [arguments...]",
+   "about": "List all closed channels.",
+   "risk": "read"
+  },
+  {
+   "name": "getnetworkinfo",
+   "group": "Channels",
+   "usage": "getnetworkinfo [arguments...]",
+   "about": "Get statistical information about the current state of the network.",
+   "risk": "read"
+  },
+  {
+   "name": "feereport",
+   "group": "Channels",
+   "usage": "feereport [arguments...]",
+   "about": "Display the current fee policies of all active channels.",
+   "risk": "read"
+  },
+  {
+   "name": "updatechanpolicy",
+   "group": "Channels",
+   "usage": "updatechanpolicy [command options] [base_fee_msat fee_rate time_lock_delta] [channel_point]",
+   "about": "Update the channel policy for all channels, or a single channel.",
+   "risk": "user"
+  },
+  {
+   "name": "exportchanbackup",
+   "group": "Channels",
+   "usage": "exportchanbackup [command options] [chan_point] [--all] [--output_file]",
+   "about": "Obtain a static channel back up for a selected channels, or all known channels.",
+   "risk": "user"
+  },
+  {
+   "name": "verifychanbackup",
+   "group": "Channels",
+   "usage": "verifychanbackup [command options] [--single_backup] [--multi_backup] [--multi_file]",
+   "about": "Verify an existing channel backup.",
+   "risk": "user"
+  },
+  {
+   "name": "restorechanbackup",
+   "group": "Channels",
+   "usage": "restorechanbackup [command options] [--single_backup] [--multi_backup] [--multi_file=",
+   "about": "Restore an existing single or multi-channel static channel backup.",
+   "risk": "user"
+  },
+  {
+   "name": "listaliases",
+   "group": "Channels",
+   "usage": "listaliases [arguments...]",
+   "about": "List all aliases.",
+   "risk": "read"
+  },
+  {
+   "name": "updatechanstatus",
+   "group": "Channels",
+   "usage": "updatechanstatus [command options] funding_txid [output_index] action",
+   "about": "Set the status of an existing channel on the network.",
+   "risk": "user"
+  },
+  {
+   "name": "getdebuginfo",
+   "group": "Debug",
+   "usage": "getdebuginfo [command options] [arguments...]",
+   "about": "Returns debug information related to the active daemon.",
+   "risk": "user"
+  },
+  {
+   "name": "encryptdebugpackage",
+   "group": "Debug",
+   "usage": "encryptdebugpackage [command options] pubkey [--output_file F]",
+   "about": "Collects a package of debug information and encrypts it.",
+   "risk": "user"
+  },
+  {
+   "name": "decryptdebugpackage",
+   "group": "Debug",
+   "usage": "decryptdebugpackage [command options] privkey [--input_file F]",
+   "about": "Decrypts a package of debug information.",
+   "risk": "user"
+  },
+  {
+   "name": "describegraph",
+   "group": "Graph",
+   "usage": "describegraph [command options] [arguments...]",
+   "about": "Describe the network graph.",
+   "risk": "read"
+  },
+  {
+   "name": "getnodemetrics",
+   "group": "Graph",
+   "usage": "getnodemetrics [arguments...]",
+   "about": "Get node metrics.",
+   "risk": "read"
+  },
+  {
+   "name": "getchaninfo",
+   "group": "Graph",
+   "usage": "getchaninfo [command options] chan_id",
+   "about": "Get the state of a channel.",
+   "risk": "read"
+  },
+  {
+   "name": "getnodeinfo",
+   "group": "Graph",
+   "usage": "getnodeinfo [command options] [arguments...]",
+   "about": "Get information on a specific node.",
+   "risk": "read"
+  },
+  {
+   "name": "addinvoice",
+   "group": "Invoices",
+   "usage": "addinvoice [command options] value preimage",
+   "about": "Add a new invoice.",
+   "risk": "user"
+  },
+  {
+   "name": "lookupinvoice",
+   "group": "Invoices",
+   "usage": "lookupinvoice [command options] rhash",
+   "about": "Lookup an existing invoice by its payment hash.",
+   "risk": "user"
+  },
+  {
+   "name": "listinvoices",
+   "group": "Invoices",
+   "usage": "listinvoices [command options] [arguments...]",
+   "about": "List all invoices currently stored within the database.",
+   "risk": "user"
+  },
+  {
+   "name": "deletecanceledinvoice",
+   "group": "Invoices",
+   "usage": "deletecanceledinvoice [command options] invoice_hash",
+   "about": "Delete a canceled invoice from the database.",
+   "risk": "user"
+  },
+  {
+   "name": "decodepayreq",
+   "group": "Invoices",
+   "usage": "decodepayreq [command options] pay_req",
+   "about": "Decode a payment request.",
+   "risk": "read"
+  },
+  {
+   "name": "cancelinvoice",
+   "group": "Invoices",
+   "usage": "cancelinvoice [command options] paymenthash",
+   "about": "Cancels a (hold) invoice.",
+   "risk": "user"
+  },
+  {
+   "name": "addholdinvoice",
+   "group": "Invoices",
+   "usage": "addholdinvoice [command options] hash [amt]",
+   "about": "Add a new hold invoice.",
+   "risk": "user"
+  },
+  {
+   "name": "settleinvoice",
+   "group": "Invoices",
+   "usage": "settleinvoice [command options] preimage",
+   "about": "Reveal a preimage and use it to settle the corresponding invoice.",
+   "risk": "user"
+  },
+  {
+   "name": "bakemacaroon",
+   "group": "Macaroons",
+   "usage": "bakemacaroon [command options] [--save_to=] [--timeout=] [--ip_address=] [--custom_caveat_name= [--custom_caveat_condition=]] [--root_key_id=] [--allow_external_permissions] [--root_key=] permissions...",
+   "about": "Bakes a new macaroon with the provided list of permissions and restrictions.",
+   "risk": "user"
+  },
+  {
+   "name": "listmacaroonids",
+   "group": "Macaroons",
+   "usage": "listmacaroonids [arguments...]",
+   "about": "List all macaroons root key IDs in use.",
+   "risk": "read"
+  },
+  {
+   "name": "deletemacaroonid",
+   "group": "Macaroons",
+   "usage": "deletemacaroonid root_key_id",
+   "about": "Delete a specific macaroon ID.",
+   "risk": "user"
+  },
+  {
+   "name": "listpermissions",
+   "group": "Macaroons",
+   "usage": "listpermissions [arguments...]",
+   "about": "Lists all RPC method URIs and the macaroon permissions they require to be invoked.",
+   "risk": "read"
+  },
+  {
+   "name": "printmacaroon",
+   "group": "Macaroons",
+   "usage": "printmacaroon [command options] [macaroon_content_hex]",
+   "about": "Print the content of a macaroon in a human readable format.",
+   "risk": "user"
+  },
+  {
+   "name": "constrainmacaroon",
+   "group": "Macaroons",
+   "usage": "constrainmacaroon [command options] [--timeout=] [--ip_address=] [--custom_caveat_name= [--custom_caveat_condition=]] input-macaroon-file constrained-macaroon-file",
+   "about": "Adds one or more restriction(s) to an existing macaroon",
+   "risk": "user"
+  },
+  {
+   "name": "querymc",
+   "group": "Mission Control",
+   "usage": "querymc [arguments...]",
+   "about": "Query the internal mission control state.",
+   "risk": "read"
+  },
+  {
+   "name": "importmc",
+   "group": "Mission Control",
+   "usage": "importmc [command options] importmc [source node] [dest node] [unix ts seconds] [amount in msat]",
+   "about": "Import a result to the internal mission control state.",
+   "risk": "user"
+  },
+  {
+   "name": "loadmc",
+   "group": "Mission Control",
+   "usage": "loadmc [command options] [arguments...]",
+   "about": "Load mission control results to the internal mission control state from a file produced by `querymc` with the option to shift timestamps.",
+   "risk": "user"
+  },
+  {
+   "name": "resetmc",
+   "group": "Mission Control",
+   "usage": "resetmc [arguments...]",
+   "about": "Reset internal mission control state.",
+   "risk": "user"
+  },
+  {
+   "name": "getmccfg",
+   "group": "Mission Control",
+   "usage": "getmccfg [arguments...]",
+   "about": "Display mission control's config.",
+   "risk": "read"
+  },
+  {
+   "name": "setmccfg",
+   "group": "Mission Control",
+   "usage": "setmccfg [command options] [arguments...]",
+   "about": "Set mission control's config.",
+   "risk": "user"
+  },
+  {
+   "name": "neutrino",
+   "group": "Neutrino",
+   "usage": "neutrino command [command options] [arguments...]",
+   "about": "Interact with a running neutrino instance.",
+   "risk": "user"
+  },
+  {
+   "name": "createoffer",
+   "group": "Offers",
+   "usage": "createoffer [command options] [arguments...]",
+   "about": "Create a new BOLT 12 offer.",
+   "risk": "user"
+  },
+  {
+   "name": "decodeoffer",
+   "group": "Offers",
+   "usage": "decodeoffer [command options] offer_string",
+   "about": "Decode a BOLT 12 offer string.",
+   "risk": "user"
+  },
+  {
+   "name": "listoffers",
+   "group": "Offers",
+   "usage": "listoffers [command options] [arguments...]",
+   "about": "List the BOLT 12 offers of this node.",
+   "risk": "user"
+  },
+  {
+   "name": "disableoffer",
+   "group": "Offers",
+   "usage": "disableoffer [command options] offer_hash",
+   "about": "Disable a BOLT 12 offer of this node.",
+   "risk": "user"
+  },
+  {
+   "name": "enableoffer",
+   "group": "Offers",
+   "usage": "enableoffer [command options] offer_hash",
+   "about": "Enable a BOLT 12 offer of this node.",
+   "risk": "user"
+  },
+  {
+   "name": "estimatefee",
+   "group": "On-chain",
+   "usage": "estimatefee [command options] send-json-string [--conf_target=N]",
+   "about": "Get fee estimates for sending bitcoin on-chain to multiple addresses.",
+   "risk": "user"
+  },
+  {
+   "name": "sendmany",
+   "group": "On-chain",
+   "usage": "sendmany [command options] send-json-string [--conf_target=N] [--sat_per_vbyte=P]",
+   "about": "Send bitcoin on-chain to multiple addresses.",
+   "risk": "user"
+  },
+  {
+   "name": "sendcoins",
+   "group": "On-chain",
+   "usage": "sendcoins [command options] addr amt",
+   "about": "Send bitcoin on-chain to an address.",
+   "risk": "user"
+  },
+  {
+   "name": "listunspent",
+   "group": "On-chain",
+   "usage": "listunspent [command options] [min-confs [max-confs]] [--unconfirmed_only]",
+   "about": "List utxos available for spending.",
+   "risk": "user"
+  },
+  {
+   "name": "listchaintxns",
+   "group": "On-chain",
+   "usage": "listchaintxns [command options] [arguments...]",
+   "about": "List transactions from the wallet.",
+   "risk": "user"
+  },
+  {
+   "name": "chain",
+   "group": "On-chain",
+   "usage": "chain command [command options] [arguments...]",
+   "about": "Interact with the bitcoin blockchain.",
+   "risk": "read"
+  },
+  {
+   "name": "sendpayment",
+   "group": "Payments",
+   "usage": "sendpayment [command options] dest amt payment_hash final_cltv_delta pay_addr | --pay_req=R [--pay_addr=H]",
+   "about": "Send a payment over lightning.",
+   "risk": "user"
+  },
+  {
+   "name": "payinvoice",
+   "group": "Payments",
+   "usage": "payinvoice [command options] pay_req",
+   "about": "Pay an invoice over lightning.",
+   "risk": "user"
+  },
+  {
+   "name": "sendtoroute",
+   "group": "Payments",
+   "usage": "sendtoroute [command options] [arguments...]",
+   "about": "Send a payment over a predefined route.",
+   "risk": "user"
+  },
+  {
+   "name": "listpayments",
+   "group": "Payments",
+   "usage": "listpayments [command options] [arguments...]",
+   "about": "List all outgoing payments.",
+   "risk": "user"
+  },
+  {
+   "name": "queryroutes",
+   "group": "Payments",
+   "usage": "queryroutes [command options] dest amt",
+   "about": "Query a route to a destination.",
+   "risk": "read"
+  },
+  {
+   "name": "fwdinghistory",
+   "group": "Payments",
+   "usage": "fwdinghistory [command options] start_time [end_time] [index_offset] [max_events][--incoming_channel_ids] [--outgoing_channel_ids]",
+   "about": "Query the history of all forwarded HTLCs.",
+   "risk": "user"
+  },
+  {
+   "name": "deletefwdhistory",
+   "group": "Payments",
+   "usage": "deletefwdhistory [command options] age | before",
+   "about": "Delete old forwarding history for privacy.",
+   "risk": "user"
+  },
+  {
+   "name": "trackpayment",
+   "group": "Payments",
+   "usage": "trackpayment [command options] hash",
+   "about": "Track progress of an existing payment.",
+   "risk": "user"
+  },
+  {
+   "name": "deletepayments",
+   "group": "Payments",
+   "usage": "deletepayments [command options] --all [--failed_htlcs_only --include_non_failed] | --payment_hash hash [--failed_htlcs_only]",
+   "about": "Delete a single or multiple payments from the database.",
+   "risk": "user"
+  },
+  {
+   "name": "estimateroutefee",
+   "group": "Payments",
+   "usage": "estimateroutefee [command options] [arguments...]",
+   "about": "Estimate routing fees based on a destination or an invoice.",
+   "risk": "read"
+  },
+  {
+   "name": "buildroute",
+   "group": "Payments",
+   "usage": "buildroute [command options] [arguments...]",
+   "about": "Build a route from a list of hop pubkeys.",
+   "risk": "user"
+  },
+  {
+   "name": "connect",
+   "group": "Peers",
+   "usage": "connect [command options] <pubkey>@host",
+   "about": "Connect to a remote lightning peer.",
+   "risk": "change"
+  },
+  {
+   "name": "disconnect",
+   "group": "Peers",
+   "usage": "disconnect [command options] <pubkey>",
+   "about": "Disconnect a remote lightning peer identified by public key.",
+   "risk": "change"
+  },
+  {
+   "name": "listpeers",
+   "group": "Peers",
+   "usage": "listpeers [command options] [arguments...]",
+   "about": "List all active, currently connected peers.",
+   "risk": "read"
+  },
+  {
+   "name": "sendcustom",
+   "group": "Peers",
+   "usage": "sendcustom [command options] [arguments...]",
+   "about": "Send a custom p2p wire message to a peer",
+   "risk": "user"
+  },
+  {
+   "name": "subscribecustom",
+   "group": "Peers",
+   "usage": "subscribecustom [arguments...]",
+   "about": "Subscribe to incoming custom p2p wire messages from all peers",
+   "risk": "user"
+  },
+  {
+   "name": "peers",
+   "group": "Peers",
+   "usage": "peers command [command options] [arguments...]",
+   "about": "Interacts with the other nodes of the network",
+   "risk": "user"
+  },
+  {
+   "name": "profile",
+   "group": "Profiles",
+   "usage": "profile command [command options] [arguments...]",
+   "about": "Create and manage lncli profiles.",
+   "risk": "user"
+  },
+  {
+   "name": "create",
+   "group": "Startup",
+   "usage": "create [command options] [arguments...]",
+   "about": "Initialize a wallet when starting lnd for the first time.",
+   "risk": "user"
+  },
+  {
+   "name": "createwatchonly",
+   "group": "Startup",
+   "usage": "createwatchonly [command options] accounts-json-file",
+   "about": "Initialize a watch-only wallet after starting lnd for the first time.",
+   "risk": "user"
+  },
+  {
+   "name": "unlock",
+   "group": "Startup",
+   "usage": "unlock [command options] [arguments...]",
+   "about": "Unlock an encrypted wallet at startup.",
+   "risk": "user"
+  },
+  {
+   "name": "changepassword",
+   "group": "Startup",
+   "usage": "changepassword [command options] [arguments...]",
+   "about": "Change an encrypted wallet's password at startup.",
+   "risk": "user"
+  },
+  {
+   "name": "state",
+   "group": "Startup",
+   "usage": "state [arguments...]",
+   "about": "Get the current state of the wallet and RPC",
+   "risk": "read"
+  },
+  {
+   "name": "newaddress",
+   "group": "Wallet",
+   "usage": "newaddress [command options] address-type",
+   "about": "Generates a new address.",
+   "risk": "user"
+  },
+  {
+   "name": "walletbalance",
+   "group": "Wallet",
+   "usage": "walletbalance [command options] [arguments...]",
+   "about": "Compute and display the wallet's current balance.",
+   "risk": "read"
+  },
+  {
+   "name": "signmessage",
+   "group": "Wallet",
+   "usage": "signmessage [command options] msg",
+   "about": "Sign a message with the node's private key.",
+   "risk": "user"
+  },
+  {
+   "name": "verifymessage",
+   "group": "Wallet",
+   "usage": "verifymessage [command options] msg signature",
+   "about": "Verify a message signed with the signature.",
+   "risk": "user"
+  },
+  {
+   "name": "wallet",
+   "group": "Wallet",
+   "usage": "wallet command [command options] [arguments...]",
+   "about": "Interact with the wallet.",
+   "risk": "user"
+  },
+  {
+   "name": "tower",
+   "group": "Watchtower",
+   "usage": "tower command [command options] [arguments...]",
+   "about": "Interact with the watchtower.",
+   "risk": "user"
+  },
+  {
+   "name": "wtclient",
+   "group": "Watchtower",
+   "usage": "wtclient command [command options] [arguments...]",
+   "about": "Interact with the watchtower client.",
+   "risk": "user"
+  }
+ ]
+}
