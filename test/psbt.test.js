@@ -66,6 +66,11 @@ test('an address must come from the user', async () => {
   const said = `send 100000 sats to ${SHOP} from ${MINE}`;
   assert.equal((await prepare('build_transaction', ask, { said })).error, undefined);
   for (const x of [{ pay: [{ address: EVIL, sats: 1000 }] }, { change_address: EVIL }, { from: EVIL }, { from: undefined, coins: [`${'b'.repeat(64)}:0`] }]) assert.match((await prepare('build_transaction', { ...ask, ...x }, { said })).error, /REFUSED: the user never wrote/);
+  // Nor an amount: a small model that turns 0.001 BTC into 10000 sats is stopped, and told the right one.
+  const one = (sats, text) => prepare('build_transaction', { ...ask, pay: [{ address: SHOP, sats }] }, { said: `${text} to ${SHOP} from ${MINE}` }).then((p) => p.error);
+  assert.match(await one(10000, 'send 0.001 BTC'), /never asked for 10000 sats.*0\.001 BTC, which is 100000 sats/);
+  for (const [sats, text] of [[100000, '0.001 BTC'], [100000, '0,001 btc'], [100000, '100k sats'], [100000, '100,000 sats'], [100000, '100.000 satoshis'], [50000, '50 mil sats'], [100000000, '1 bitcoin'], [2000, 'pay 2000']]) assert.equal(await one(sats, text), undefined, text);
+  for (const [sats, text] of [[1000, '100 sats'], [100000000, '1 sat'], [5, 'five']]) assert.match(await one(sats, text), /never asked/);
   // A coding tool's chat is not here to check, so the user says yes to the addresses on the page.
   assert.match((await prepare('build_transaction', ask)).ask.detail, new RegExp(SHOP));
 });

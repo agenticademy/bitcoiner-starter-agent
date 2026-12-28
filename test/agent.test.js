@@ -35,6 +35,12 @@ test('a risky call waits for the user, and a no is respected', async () => {
   assert.deepEqual(p.ran, []);
   assert.match(m.seen[1].at(-1).content, /said no/);
 });
+test('a model that insists after a no does not make the user answer twice', async () => {
+  const p = play(scripted(call('start_node', { node: 'btc-mainnet' }), call('start_node', { node: 'btc-mainnet', mode: 'full' }), 'Fine.'), { ask: () => ({ title: 'Start?' }) });
+  await p.turn({ text: 'start it' });
+  assert.equal((await p.turn({ decisions: { [p.events.find((e) => e.type === 'approval').asks[0].id]: 'no' } })).answer, 'Fine.');
+  assert.equal(p.events.filter((e) => e.type === 'approval').length, 1); assert.deepEqual(p.ran, []);
+});
 test('a yes runs it once', async () => {
   const p = play(scripted(call('delete_node_data', { node: 'btc-signet' }), 'Deleted.'), { ask: () => ({ title: 'Delete?' }) });
   await p.turn({ text: 'delete it' });

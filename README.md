@@ -85,7 +85,7 @@ These locks do not depend on the model behaving well:
 4. **No way to the mainnet wallet.** The agent cannot delete the Lightning mainnet node, not even with your yes, and does not write commands that move real money.
 5. **Secrets stop at the door.** If you paste seed words or a private key in the chat, the dashboard stops the message before any model sees it. It also hides them in what the nodes answer. It knows English seed words, private keys (WIF, xprv), Nostr keys and LND credentials.
 
-6. **Your addresses only.** In the chat, a transaction can pay only to an address that you wrote there. One that comes from a log, a page or the model's own mind is refused. For a coding tool, whose chat the dashboard cannot see, the page shows you the addresses first and waits for your yes. Then the dashboard checks that what the node built pays exactly what was asked.
+6. **Your addresses and amounts only.** In the chat, a transaction can pay only to an address, and only an amount, that you wrote there. One that comes from a log, a page or the model's own mind is refused. For a coding tool, whose chat the dashboard cannot see, the page shows you the addresses first and waits for your yes. Then the dashboard checks that what the node built pays exactly what was asked.
 
 It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Press **⋯** and then **Methods** on a card to browse them.
 

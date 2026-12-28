@@ -22,12 +22,26 @@ const size = (g) => (g >= 1000 ? `${(g / 1000).toFixed(1)} TB` : `${g} GB`);
 
 const WHO = { read: 'you may call it', change: 'you may call it after the user approves', user: 'only the user may run it, in a terminal' };
 const describe = (kind, m) => `${m.usage}\n  ${m.about} (${WHO[riskFor(kind, m.name)]})`;
+/** The amounts a text gives, in sats: [{ text, sats: [possible values] }]. Without a unit a number may be either, and 1.000 may be one or a thousand. */
+export function amountsIn(text) {
+  const out = [];
+  for (const m of text.matchAll(/(?<![\w.,])(\d[\d.,_]*)\s*(k|mil|thousand|million(?:es)?|mill[oó]n)?\s*(?:de\s+)?(btc|bitcoins?|₿|sats?|satoshis?)?(?![\w])/gi)) {
+    const raw = m[1].replace(/[.,_]+$/, ''), times = !m[2] ? 1 : /^(k|mil|thousand)$/i.test(m[2]) ? 1e3 : 1e6, inBtc = /^(b|₿)/i.test(m[3] || ''), values = new Set();
+    if (/^\d+$/.test(raw)) values.add(Number(raw)); else { if (/^\d+[.,]\d+$/.test(raw)) values.add(Number(raw.replace(',', '.'))); if (/^\d{1,3}([.,_]\d{3})+$/.test(raw)) values.add(Number(raw.replace(/\D/g, ''))); }
+    const sats = [...values].flatMap((v) => [...(m[3] && !inBtc ? [] : [v * times * 1e8]), ...(inBtc ? [] : [v * times])]).map(Math.round);
+    if (sats.length) out.push({ text: m[0].trim(), sats, unit: inBtc ? 'btc' : m[3] ? 'sats' : null });
+  }
+  return out;
+}
+
 /** Facts that go with a message, so that a small model does not guess: what the catalog says of the methods it names, and that addresses can become a transaction. */
 export function hintsFor(text) {
   const words = new Set(text.toLowerCase().match(/[a-z]{8,}/g));
   const found = ['bitcoin', 'lightning'].flatMap((kind) => RPC[kind].methods.filter((m) => words.has(m.name) && m.name !== 'disconnect').map((m) => `${KINDS[kind].software} ${describe(kind, m)}`));
+  const inBtc = amountsIn(text).filter((a) => a.unit === 'btc').slice(0, 5).map((a) => `${a.text} is ${a.sats[0]} sats`);
+  const theirs = /\b(already|ya)\b/i.test(text) && /\b(nodes?|nodos?|relay|ord|lnd|lightning|bitcoind?)\b/i.test(text) && /\b(run|runs|running|have|got|teng[oa]|corr\w+|funciona\w*|andando)\b/i.test(text);
   const places = new Set(text.match(/\b(?:(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{20,90}|[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:wpkh|wsh|tr|pkh|sh)\(\S+)/g)).size;
-  return `${found.length ? `\nMethods the message names, from the catalog:\n${found.slice(0, 4).map((f) => f.slice(0, 700)).join('\n')}` : ''}${places > 1 ? '\nThe message has addresses to pay from and to. If the user wants a transaction with them, call build_transaction now. It works on every network, and the user signs the result in their own wallet.' : ''}`;
+  return `${found.length ? `\nThe user asks about these methods. Explain them from the catalog, and run one only if they ask, on a node that is ok:\n${found.slice(0, 4).map((f) => f.slice(0, 700)).join('\n')}` : ''}${places > 1 ? '\nThe message has addresses to pay from and to. If the user wants a transaction with them, call build_transaction now. It works on every network, and the user signs the result in their own wallet.' : ''}${places && inBtc.length ? `\n${inBtc.join('. ')}.` : ''}${theirs ? '\nThe user has nodes that already run. To see those here, start nothing and call no tool: they press "Find my nodes".' : ''}`;
 }
 
 const PRUNES = 'It deletes its old blocks to free space. To have them again it would need to download the whole chain again.';
@@ -195,6 +209,8 @@ export const TOOLS = [
     guard(a, said) {
       const flat = (s) => s.replace(/\s+/g, '').toLowerCase(), words = flat(said);
       const strange = [...a.pay.map((p) => p.address), a.change_address, a.from, ...(a.coins || []).map((c) => c.split(':')[0])].find((x) => x && !words.includes(flat(x)));
+      const given = amountsIn(said), wrong = a.pay.find((p) => p.sats && !given.some((g) => g.sats.includes(p.sats)));
+      if (wrong && !strange) return `REFUSED: the user never asked for ${wrong.sats} sats. ${given.length ? `They wrote ${given.slice(-4).map((g) => `${g.text}${g.unit === 'btc' ? `, which is ${g.sats[0]} sats` : ''}`).join('; ')}. Use that amount.` : 'Ask them how much, in digits.'}`;
       return strange ? `REFUSED: the user never wrote ${strange.length > 90 ? `${strange.slice(0, 90)}...` : strange} in this chat. Ask them for it, and never guess, shorten or correct one.` : null;
     },
     // A coding tool's chat is not here to check, so the user looks at the addresses first.
