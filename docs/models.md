@@ -33,6 +33,8 @@ The complete answers are in [evals/results](../evals/results).
 
 The [practice version](embed.md) can run Qwen3.5 4B inside the browser, with the same file. We checked that it downloads and starts there. We have not repeated the 28 requests in a browser, nor measured its speed on a graphics card.
 
+**Three more requests, about connecting a node that already runs, came after these results.** Before we told the agent how that works, Qwen3.5 4B made up its own ways and passed 0 of 3. Now it passed 9 of 9 in three runs. The table above does not count them.
+
 ## Test another model
 
 Start it behind any OpenAI-compatible server (llama.cpp, LM Studio, Ollama), then:
