@@ -74,3 +74,7 @@ test('a model gets amounts in sats and fee rates in sats per vbyte, and never co
   assert.deepEqual(r('gettxout', { value: 50, coinbase: true, confirmations: 7 }), { value: '50 BTC = 5,000,000,000 sats', coinbase: true, confirmations: 7 });
   assert.deepEqual(r('getblockstats', { avgfee: 282 }), { avgfee: 282 }); assert.equal(r('getblockcount', 5), 5);
 });
+
+test('people find a method with their own words', () => {
+  for (const [q, name] of [['minimum fee rate mempool', 'getmempoolinfo'], ['fee estimate', 'estimatesmartfee'], ['balance of an address', 'scantxoutset'], ['connected peers', 'getpeerinfo'], ['sync progress', 'getblockchaininfo']]) assert.ok(searchMethods('bitcoin', q).slice(0, 3).some((m) => m.name === name), `${q}: ${searchMethods('bitcoin', q).slice(0, 5).map((m) => m.name)}`);
+});

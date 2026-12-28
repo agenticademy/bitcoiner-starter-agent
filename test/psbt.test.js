@@ -70,7 +70,7 @@ test('an address must come from the user', async () => {
   const one = (sats, text) => prepare('build_transaction', { ...ask, pay: [{ address: SHOP, sats }] }, { said: `${text} to ${SHOP} from ${MINE}` }).then((p) => p.error);
   assert.match(await one(10000, 'send 0.001 BTC'), /never asked for 10000 sats.*0\.001 BTC, which is 100000 sats/);
   for (const [sats, text] of [[100000, '0.001 BTC'], [100000, '0,001 btc'], [100000, '100k sats'], [100000, '100,000 sats'], [100000, '100.000 satoshis'], [50000, '50 mil sats'], [100000000, '1 bitcoin'], [2000, 'pay 2000'], [50000000, '0.5'], [150000000, '1.500 BTC'], [2500, '2.5k sats']]) assert.equal(await one(sats, text), undefined, text);
-  for (const [sats, text] of [[1000, '100 sats'], [100000000, '1 sat'], [5, 'five'], [100000000, '0.001 BTC'], [100, '100,000 sats'], [600000000, 'in 6 blocks, 0.5 BTC'], [5000000000, '0.5 BTC'], [5000, '0.0005 BTC']]) assert.match(await one(sats, text), /never asked/);
+  for (const [sats, text] of [[1000, '100 sats'], [100000000, '1 sat'], [5, 'five'], [100000000, '0.001 BTC'], [100, '100,000 sats'], [700, '1000 sats at 700 sats per vbyte'], [600000000, 'in 6 blocks, 0.5 BTC'], [5000000000, '0.5 BTC'], [5000, '0.0005 BTC']]) assert.match(await one(sats, text), /never asked/);
   // A coding tool's chat is not here to check, so the user says yes to the addresses on the page.
   assert.match((await prepare('build_transaction', ask)).ask.detail, new RegExp(SHOP));
 });
@@ -102,7 +102,7 @@ test('later, a wrong amount is taken out and the real ones are added, and a righ
   const first = `Build it: 0.001 BTC to ${SHOP} out of ${MINE}`;
   const [, bad] = await talk(chat({ args: ask }, 'You are sending 1 BTC to the shop, with a fee of 282 sats.'), first, 'How much is it?');
   assert.doesNotMatch(bad.answer, /1 BTC to/); assert.match(bad.answer, /\[see the card\][\s\S]*0\.001 BTC \(100,000 sats\)/); assert.equal(bad.tokens, '', 'nothing is shown before it is checked');
-  for (const fine of ['You are sending 0.001 BTC, which is 100,000 sats.', 'It uses 1 coin and waits for you to sign it.']) { const [, ok] = await talk(chat({ args: ask }, fine), first, 'Tell me again?'); assert.equal(ok.answer, fine); }
+  for (const fine of ['You are sending 0.001 BTC, which is 100,000 sats.', 'It uses 1 coin and waits for you to sign it.', 'Practice nodes take low fees, even 1 sat/vbyte or 3 sats per vbyte.']) { const [, ok] = await talk(chat({ args: ask }, fine), first, 'Tell me again?'); assert.equal(ok.answer, fine); }
 });
 test('it can only ask a node for these methods, and none signs, sends or uses a wallet', () => {
   const used = [...readFileSync(new URL('../src/psbt.js', import.meta.url), 'utf8').matchAll(/core\(node, '(\w+)'/g)].map((m) => m[1]);

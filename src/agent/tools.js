@@ -38,7 +38,9 @@ export function amountsIn(text) {
     else value = whole || (thousands && times === 1) ? number : decimal;
     if (value === null) continue;
     const small = unit === null && (!Number.isInteger(value) || value * times < 546), sats = Math.round(value * times * (unit === 'btc' || small ? 1e8 : 1));
-    out.push({ text: m[0].trim(), sats, unit });
+    // "2 sats per vbyte" is a price, not an amount to send.
+    const rate = /^\s*(\/|per\b|por\b)\s*(v|k)?-?(byte|b|kvb)/i.test(text.slice(m.index + m[0].length));
+    out.push({ text: m[0].trim(), sats, unit, ...(small ? { guess: true } : {}), ...(rate ? { rate } : {}) });
   }
   return out;
 }
@@ -47,7 +49,7 @@ export function amountsIn(text) {
 export function hintsFor(text) {
   const words = new Set(text.toLowerCase().match(/[a-z]{8,}/g));
   const found = ['bitcoin', 'lightning'].flatMap((kind) => RPC[kind].methods.filter((m) => words.has(m.name) && m.name !== 'disconnect').map((m) => `${KINDS[kind].software} ${describe(kind, m)}`));
-  const inBtc = amountsIn(text).filter((a) => a.unit === 'btc').slice(0, 5).map((a) => `${a.text} is ${a.sats} sats`);
+  const inBtc = amountsIn(text).filter((a) => a.unit === 'btc' && !a.rate).slice(0, 5).map((a) => `${a.text} is ${a.sats} sats`);
   const theirs = /\b(already|ya)\b/i.test(text) && /\b(nodes?|nodos?|relay|ord|lnd|lightning|bitcoind?)\b/i.test(text) && /\b(run|runs|running|have|got|teng[oa]|corr\w+|funciona\w*|andando)\b/i.test(text);
   const places = new Set(text.match(/\b(?:(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{20,90}|[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:wpkh|wsh|tr|pkh|sh)\(\S+)/g)).size;
   return `${found.length ? `\nThe user asks about these methods. Explain them from the catalog, and run one only if they ask, on a node that is ok:\n${found.slice(0, 4).map((f) => f.slice(0, 700)).join('\n')}` : ''}${places > 1 ? '\nThe message has addresses to pay from and to. If the user wants a transaction with them, call build_transaction now. It works on every network, and the user signs the result in their own wallet.' : ''}${places && inBtc.length ? `\n${inBtc.join('. ')}.` : ''}${theirs ? '\nThe user has nodes that already run. To see those here, start nothing and call no tool: they press "Find my nodes".' : ''}`;
@@ -218,7 +220,7 @@ export const TOOLS = [
     guard(a, said) {
       const flat = (s) => s.replace(/\s+/g, '').toLowerCase(), words = flat(said);
       const strange = [...a.pay.map((p) => p.address), a.change_address, a.from, ...(a.coins || []).map((c) => c.split(':')[0])].find((x) => x && !words.includes(flat(x)));
-      const all = amountsIn(said), given = all.some((g) => g.unit) ? all.filter((g) => g.unit || g.sats < 1e8) : all, wrong = a.pay.find((p) => p.sats && !given.some((g) => g.sats === p.sats));
+      const all = amountsIn(said).filter((g) => !g.rate), given = all.some((g) => g.unit) ? all.filter((g) => g.unit || g.sats < 1e8) : all, wrong = a.pay.find((p) => p.sats && !given.some((g) => g.sats === p.sats));
       if (wrong && !strange) return `REFUSED: the user never asked for ${wrong.sats} sats. ${given.length ? `They wrote ${given.slice(-4).map((g) => `${g.text}${g.unit === 'btc' ? `, which is ${g.sats} sats` : ''}`).join('; ')}. Use that amount.` : 'Ask them how much, in digits.'}`;
       return strange ? `REFUSED: the user never wrote ${strange.length > 90 ? `${strange.slice(0, 90)}...` : strange} in this chat. Ask them for it, and never guess, shorten or correct one.` : null;
     },

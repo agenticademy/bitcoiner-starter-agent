@@ -73,9 +73,10 @@ const inSpanish = (text) => (text.match(/\b(el|la|los|las|un|una|de|desde|para|c
 export function wrongAmounts(messages) {
   const built = saidByTools(messages), answer = textOf(messages.at(-1));
   if (!built.length || messages.at(-1).getType() !== 'ai' || messages.at(-1).tool_calls?.length) return null;
-  const now = messages.slice(messages.findLastIndex(isUser), -1).filter((m) => m.getType() === 'tool').map(textOf);
-  const known = new Set(amountsIn([...built.map((s) => s.en), saidBy(messages), ...now].join('\n')).map((a) => a.sats));
-  const wrong = amountsIn(answer).filter((a) => a.unit && !known.has(a.sats));
+  const from = messages.findLastIndex(isUser), now = messages.filter((m, i) => m.getType() === 'tool' && (i > from || m.artifact?.say)).map(textOf);
+  // A bare 1 in what a tool wrote ("1 coin") is not 1 BTC.
+  const known = new Set([...amountsIn(saidBy(messages)), ...amountsIn([...built.map((s) => s.en), ...now].join('\n')).filter((a) => !a.guess)].map((a) => a.sats));
+  const wrong = amountsIn(answer).filter((a) => a.unit && !a.rate && !known.has(a.sats));
   if (!wrong.length) return null;
   const es = inSpanish(saidBy(messages.slice(messages.findLastIndex(isUser)))), see = es ? '[ver la tarjeta]' : '[see the card]';
   let fixed = answer;

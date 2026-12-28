@@ -12,11 +12,17 @@ export const RPC = { bitcoin: load('bitcoin'), lightning: load('lightning'), ord
 export const methodOf = (kind, name) => RPC[kind]?.methods.find((m) => m.name === name);
 export const riskFor = (kind, name) => (kind === 'bitcoin' || kind === 'lightning' ? riskOf(kind, name) : methodOf(kind, name)?.risk || 'user');
 
+// Words people use that the official descriptions leave out.
+const ALSO = {
+  getmempoolinfo: 'minimum min fee rate accept mempool size waiting transactions', getnetworkinfo: 'relay fee version connections', estimatesmartfee: 'fee rate estimate confirm',
+  getblockchaininfo: 'sync progress pruned height disk', getblockhash: 'block number height', getpeerinfo: 'peers connected', getrawtransaction: 'look up find transaction', getmempoolentry: 'transaction mempool waiting',
+  scantxoutset: 'balance unspent coins address', gettxoutsetinfo: 'supply utxo unspent', gettxout: 'unspent coin spent', getinfo: 'sync alias pubkey version', listchannels: 'channels capacity', feereport: 'routing fees earned', walletbalance: 'coins balance', channelbalance: 'lightning balance',
+};
 export function searchMethods(kind, query = '') {
   const words = query.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
   const scored = RPC[kind].methods.map((m) => {
-    const name = m.name.toLowerCase(), text = `${m.group} ${m.about}`.toLowerCase();
-    return { m, score: words.reduce((s, w) => s + (name === w ? 6 : name.includes(w) ? 3 : 0) + (text.includes(w.replace(/s$/, '')) ? 1 : 0), 0) };
+    const name = m.name.toLowerCase(), text = `${m.group} ${m.about}`.toLowerCase(), also = (ALSO[m.name] || '').split(' ');
+    return { m, score: words.reduce((s, w) => s + (name === w ? 6 : name.includes(w) ? 3 : 0) + (text.includes(w.replace(/s$/, '')) ? 1 : 0) + (also.some((x) => x.replace(/s$/, '') === w.replace(/s$/, '')) ? 3 : 0), 0) };
   });
   return (words.length ? scored.filter((s) => s.score > 0).sort((a, b) => b.score - a.score) : scored).map((s) => s.m);
 }
