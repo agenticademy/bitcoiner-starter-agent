@@ -27,8 +27,8 @@ export function press(id, keep = false) {
 export function workOn(id) {
   if (!cardOf(id)) return;
   clearTimeout(timer);
-  if (at !== id) { at = open = id; dressAll(); setTimeout(() => { if (at === id) look(id, 'agent'); }, 300); } // once the cards have settled
-  look(id, 'agent');
+  if (at !== id) { at = open = id; dressAll(); setTimeout(() => { if (at === id) look(id); }, 300); } // once the cards have settled
+  look(id);
 }
 /** The agent is done. The light goes out, and the card stays open to read until something else opens. */
 export function rest(after = LINGER) {
