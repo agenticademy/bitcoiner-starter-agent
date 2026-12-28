@@ -91,6 +91,7 @@ It knows every method of Bitcoin Core and LND, taken from the programs themselve
 ## Privacy and safety
 
 - Everything listens on `127.0.0.1`, so other computers cannot reach the dashboard or the nodes' ports. The dashboard also refuses requests from other websites open in your browser.
+- **agenticademy.org can show the dashboard inside its page**, only after you approve it once on this computer. It cannot read it or press anything, and learns only which setup steps are done. Deleting data and changing mainnet nodes stay in the dashboard's own tab. Press **Stop** at the bottom of the page to end it. [How it works](docs/embed.md).
 - The Nostr relay accepts any program on this computer, and that includes web pages, as Nostr web apps need. Do not keep private notes in it.
 - Any program running as your user can use the nodes, as with any local node. **That includes a coding tool with access to your terminal.** The limits above hold for the actions it gets from this dashboard, not for commands that you let it run by itself.
 - With an API key or a coding tool, your questions and the state of your nodes go to that provider. With a free model, nothing leaves your computer.

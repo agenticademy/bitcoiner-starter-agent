@@ -1,8 +1,10 @@
 // The page: node cards around the agent, refreshed every few seconds.
-import { $, ago, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, gb, lasts, num, openDialog, sats, setDialog } from './ui.js';
+import { $, ago, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, gb, lasts, num, openDialog, ownTabLink, sats, setDialog } from './ui.js';
 import { initAgent, setAgentStatus, showApprovals, showExternal, talkingAbout } from './agent.js';
 import { openModel, updateModel } from './model.js';
 import { walletButtons } from './wallet.js';
+import { startCharacter } from './character.js';
+import { framed, setSites, tellReady } from './site.js';
 
 export let status = null;
 export let catalog = null;
@@ -94,7 +96,7 @@ function drawRing() {
     svg.replaceChildren(...list.map((n, i) => {
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       p.setAttribute('d', `M${at(i * step + gap / 2)}A112 112 0 0 1 ${at((i + 1) * step - gap / 2)}`);
-      p.setAttribute('tabindex', '0'); p.setAttribute('role', 'button');
+      p.dataset.node = n.id; p.setAttribute('tabindex', '0'); p.setAttribute('role', 'button');
       const title = document.createElementNS('http://www.w3.org/2000/svg', 'title'); p.append(title);
       const go = () => { const c = $(`#card-${n.id}`); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.add('lit'); setTimeout(() => c.classList.remove('lit'), 1600); };
       p.addEventListener('click', go); p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -142,7 +144,7 @@ export async function action(tool, args, button) {
     if (r.ask) { if (!(await confirm(r.ask))) return null; r = await api('/api/act', { tool, args, yes: true }); }
     refresh();
     return r.text;
-  } catch (e) { openDialog('That did not work', [alertBox(e), el('div.end', el('button', { onclick: () => { closeDialog(); talkingAbout(`I tried ${tool.replace(/_/g, ' ')}${args.node ? ` on ${args.node}` : ''} and got: ${e.message}`); } }, 'Ask the agent'))]); return null; }
+  } catch (e) { openDialog(e.ownTab ? 'One more step' : 'That did not work', [alertBox(e), !e.ownTab && el('div.end', el('button', { onclick: () => { closeDialog(); talkingAbout(`I tried ${tool.replace(/_/g, ' ')}${args.node ? ` on ${args.node}` : ''} and got: ${e.message}`); } }, 'Ask the agent'))]); return null; }
   finally { if (button?.isConnected) button.disabled = false; }
 }
 function confirm(ask) {
@@ -234,6 +236,14 @@ async function planDialog() {
 
 // ---------------------------------------------------------------- refresh
 
+/** One line at the bottom: that a site shows this page, and how to stop it. */
+function showSite(allowed) {
+  const foot = $('#foot'), name = new URL(site.sites[0]).host;
+  foot.hidden = !allowed && !framed;
+  foot.replaceChildren(el('span', framed ? `This runs on your computer. ${name} cannot read it.` : `${name} can show this dashboard.`),
+    framed ? ownTabLink() : el('button.quiet', { onclick: () => api('/api/site', { allow: false }) }, 'Stop'));
+}
+
 let timer = null;
 export async function refresh() {
   clearTimeout(timer);
@@ -241,7 +251,7 @@ export async function refresh() {
     status = await api('/api/status');
     $('#offline').hidden = true;
     drawTop(); drawRing(); drawNext(); drawSide('left'); drawSide('right');
-    updateModel(status.model); setAgentStatus(status); showApprovals(status.approvals);
+    updateModel(status.model); setAgentStatus(status); showApprovals(status.approvals); tellReady(status);
   } catch (e) { console.error(e); $('#offline').hidden = !/not answering/.test(e.message); }
   const moving = status?.nodes.some((n) => ['starting', 'stopping'].includes(n.state)) || status?.docker.state !== 'running';
   if (!document.hidden) timer = setTimeout(refresh, moving ? 3000 : 8000);
@@ -250,6 +260,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 $('#model-button').addEventListener('click', () => openModel());
 catalog = await api('/api/catalog');
+const site = await api('/api/site');
+setSites(site.sites);
+startCharacter();
+showSite(site.allowed);
 initAgent({ action, planDialog, openModel });
 await refresh();
 
@@ -259,5 +273,6 @@ events.onmessage = (m) => {
   if (e.type === 'approvals') showApprovals(e.list);
   else if (e.type === 'local') updateModel({ local: e.state });
   else if (e.type === 'model') refresh();
+  else if (e.type === 'site') framed ? location.reload() : showSite(e.allowed);
   else if (e.type === 'tool' || e.type === 'connected') { showExternal(e); if (e.status !== 'running') refresh(); }
 };

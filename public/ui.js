@@ -1,4 +1,6 @@
 // Small helpers shared by every part of the page. Text always goes in as text, never as HTML.
+import { MODE, framed, ownTab } from './site.js';
+
 export const $ = (s, root = document) => root.querySelector(s);
 
 /** el('button.primary', { onclick }, 'Save', child) */
@@ -31,10 +33,10 @@ export const lasts = (s) => ago(s).replace(' ago', '');
 
 export async function api(path, body) {
   let r;
-  try { r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': 'page' }, body: JSON.stringify(body) } : { cache: 'no-store' }); }
+  try { r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': MODE }, body: JSON.stringify(body) } : { cache: 'no-store' }); }
   catch { throw new Error('The dashboard\'s server is not answering. Is its terminal window still open?'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `The server answered ${r.status}.`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered ${r.status}.`), { ownTab: j.ownTab });
   return j;
 }
 
@@ -51,11 +53,12 @@ export function openDialog(title, content, { wide = false, closed = null } = {})
 }
 export const setDialog = (...content) => body.replaceChildren(...content.flat(3).filter(Boolean));
 export const closeDialog = () => dialog.close();
-dialog.addEventListener('close', () => { const f = onClose; onClose = null; f?.(); });
-$('#dialog-close').addEventListener('click', closeDialog);
-dialog.addEventListener('click', (e) => { if (e.target === dialog) closeDialog(); });
+dialog?.addEventListener('close', () => { const f = onClose; onClose = null; f?.(); });
+$('#dialog-close')?.addEventListener('click', closeDialog);
+dialog?.addEventListener('click', (e) => { if (e.target === dialog) closeDialog(); });
 
-export const alertBox = (e) => el('div.alert', { role: 'alert' }, e.message || String(e));
+export const ownTabLink = (cls = '') => el(`a.button${cls}`, { href: ownTab, target: '_blank' }, 'Open in its own tab');
+export const alertBox = (e) => (e.ownTab && framed ? el('div.warn', { role: 'alert' }, el('p', e.message), el('div.end', ownTabLink('.primary'))) : el('div.alert', { role: 'alert' }, e.message || String(e)));
 
 /** Runs an async action from a button: shows it is busy, and puts any error in a box. */
 export async function busy(button, text, work, errorSpot) {

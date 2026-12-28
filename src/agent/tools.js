@@ -10,6 +10,7 @@ import { GOALS, brief, dockerGuide, plan, planText } from '../advisor.js';
 import { logs, openDocker } from '../docker.js';
 import { NodeError, updateSoftware, updates, changeNode, checkStart, deleteNodeData, explainFailure, forget, minePractice, modeOf, mustFind, restartNode, snapshot, startNode, stopNode } from '../nodes.js';
 import { findSecret, redact } from './secrets.js';
+import { OWN_TAB, OWN_TAB_AGENT } from '../site.js';
 import { RPC, callMethod, methodOf, riskFor, searchMethods, terminalCommand } from '../rpc/index.js';
 
 const node = z.enum(NODE_IDS).describe('The node id');
@@ -102,7 +103,7 @@ export const TOOLS = [
       const u = updates().find((x) => x.kind === kind);
       if (!u) return null;
       const run = (await snapshot()).nodes.filter((n) => n.kind === kind && n.container === 'running').map((n) => n.id);
-      return {
+      return { ownTab: run.some(real),
         title: `Update ${u.software} from ${u.from} to ${u.to}?`,
         detail: `${run.length ? `It restarts ${run.join(', ')}.` : 'It applies the next time you start one.'} Your data stays, but a node that has run the new version may not go back to the old one.${run.includes('lnd-mainnet') ? ' Lightning mainnet comes back locked, and you unlock it with your password.' : ''}${kind === 'ord' ? ' It is built from its source again, which takes a while, and some versions index everything again.' : ''} What is new: ${u.notes}`,
       };
@@ -218,8 +219,9 @@ export const toolByName = (name) => TOOLS.find((t) => t.name === name);
 /**
  * Checks the arguments, and says what approval the call needs: { args, ask } or { error }.
  * person: the user pressed a button on the page. Everything else is a model, with stricter rules.
+ * framed: it comes from the dashboard shown inside agenticademy.org, see src/site.js.
  */
-export async function prepare(name, raw, { person = false } = {}) {
+export async function prepare(name, raw, { person = false, framed = false } = {}) {
   const t = toolByName(name);
   if (!t) return { error: `There is no tool called ${name}. The tools are: ${TOOLS.map((x) => x.name).join(', ')}.` };
   const parsed = t.input.safeParse(raw || {});
@@ -228,7 +230,11 @@ export async function prepare(name, raw, { person = false } = {}) {
     const secret = findSecret(JSON.stringify(parsed.data)), no = secret ? `REFUSED: the call holds ${secret}. Never handle one. Tell the user to keep it offline.` : t.agentMayNot?.(parsed.data);
     if (no) return { error: no };
   }
-  try { return { args: parsed.data, ask: t.needsYes ? await t.needsYes(parsed.data) : null }; }
+  try {
+    const ask = t.needsYes ? await t.needsYes(parsed.data) : null, ownTab = !!ask && (!!ask.danger || !!ask.ownTab || real(parsed.data.node));
+    if (ownTab && framed) return { error: person ? OWN_TAB : OWN_TAB_AGENT, ownTab };
+    return { args: parsed.data, ask: ask && { ...ask, ownTab } };
+  }
   catch (e) { return { error: e.message }; }
 }
 

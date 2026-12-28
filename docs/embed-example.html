@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitcoiner Starter Agent on a site</title>
+<style>
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0d0f12; color: #e7e9ee; }
+  #start { max-width: 620px; margin: 0 auto; padding: 48px 20px; display: grid; gap: 14px; }
+  h1, p, ol { margin: 0; } a { color: #f7931a; } button { font: inherit; padding: 10px 18px; justify-self: start; }
+  iframe { display: block; width: 100%; height: 100vh; border: 0; }
+</style>
+</head>
+<body>
+<section id="start">
+  <h1>Your nodes, your agent</h1>
+  <ol>
+    <li><a href="https://github.com/agenticademy/bitcoiner-starter-agent/archive/refs/heads/main.zip">Download the starter agent</a> and open the ZIP.</li>
+    <li>On a Mac or Linux, open a terminal in the folder and run <code>sh start.sh</code>. On Windows, double-click <code>start.cmd</code>.</li>
+    <li>Press Connect. If your browser asks to reach apps on this device, allow it.</li>
+  </ol>
+  <button id="connect">Connect</button>
+  <p id="say" role="status"></p>
+</section>
+<div id="frame" hidden></div>
+<script>
+const HOME = 'http://localhost:2009';
+const $ = (id) => document.getElementById(id);
+let frame = null, timer = null;
+
+/** 'granted', 'prompt', 'denied', or 'unknown' in browsers without this permission (Safari). */
+async function permission() {
+  try { return (await navigator.permissions.query({ name: 'loopback-network' })).state; } catch { return 'unknown'; }
+}
+function connect() {
+  frame?.remove();
+  frame = document.createElement('iframe');
+  frame.title = 'Your node dashboard';
+  frame.allow = 'loopback-network; clipboard-write';
+  frame.sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox';
+  frame.src = `${HOME}/embed`;
+  $('frame').hidden = false; $('frame').append(frame);
+  $('say').textContent = 'Looking for your dashboard.';
+  wait();
+}
+function wait() {
+  clearTimeout(timer);
+  timer = setTimeout(async () => {
+    const p = await permission();
+    if (p === 'prompt') { $('say').textContent = 'Your browser is asking to reach apps on this device. Allow it.'; return wait(); }
+    frame.remove(); $('frame').hidden = true;
+    $('say').replaceChildren(p === 'denied' ? 'This browser blocks the connection. Allow "Apps on device" for this site in its settings, and press Connect again. Or ' : 'I cannot see it. Is the window of start.sh or start.cmd open? Press Connect again. In Safari, ',
+      Object.assign(document.createElement('a'), { href: HOME, target: '_blank', textContent: 'open your dashboard in its own tab' }), '.');
+  }, 4000);
+}
+addEventListener('message', (e) => {
+  if (e.origin !== HOME || e.source !== frame?.contentWindow || e.data?.from !== 'bitcoiner-starter-agent') return;
+  clearTimeout(timer);
+  $('start').hidden = e.data.state === 'ready';
+  frame.style.height = e.data.state === 'ready' ? '100vh' : '340px';
+  $('say').textContent = e.data.state === 'needs-approval' ? 'Found it. Approve it once below.' : '';
+  document.documentElement.dataset.state = JSON.stringify(e.data); // e.data.done: which steps are finished
+});
+$('connect').addEventListener('click', connect);
+</script>
+</body>
+</html>

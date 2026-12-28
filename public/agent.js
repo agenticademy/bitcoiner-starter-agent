@@ -1,9 +1,12 @@
 // The agent at the center: its moods, the conversation, and the approvals it waits for.
-import { $, api, el, markdown } from './ui.js';
+import { $, api, el, markdown, ownTabLink } from './ui.js';
+import { MODE, framed } from './site.js';
+import { look, mood as show, react } from './character.js';
 
 const robot = $('#robot'), log = $('#log'), mood = $('#mood'), text = $('#text'), center = $('#center');
 let deps = {}, status = null, sending = null;
-const thread = (sessionStorage.thread ||= crypto.randomUUID());
+let thread = crypto.randomUUID();
+try { thread = (sessionStorage.thread ||= thread); } catch { /* a browser may refuse storage inside another site */ }
 
 export function initAgent(d) {
   deps = d;
@@ -14,7 +17,8 @@ export function initAgent(d) {
 }
 const grow = () => { text.style.height = 'auto'; text.style.height = `${Math.min(text.scrollHeight, 130)}px`; };
 
-function setMood(name, words) { robot.className = `robot ${name}`; mood.textContent = words; }
+const MOODS = { '': 'idle', acting: 'working' };
+function setMood(name, words) { for (const c of ['thinking', 'acting', 'asking', 'asleep']) robot.classList.toggle(c, c === name); mood.textContent = words; show(MOODS[name] || name); }
 export function setAgentStatus(s) {
   status = s;
   if (sending || $('#asks').children.length) return;
@@ -71,12 +75,12 @@ async function turn(body, mine) {
     retract: () => { bubble?.remove(); bubble = null; raw = ''; },
     tool: (e) => { setMood('acting', e.status === 'running' ? e.label : 'Thinking'); if (e.status !== 'running') setMood('thinking', 'Thinking'); showStep(steps, e); },
     approval: (e) => { paused = true; askHere(e.asks); },
-    answer: (e) => { bubble ||= add(el('div.msg.it')); bubble.replaceChildren(...markdown(e.text)); atEnd(); },
-    error: (e) => add(el('div.msg.bad', e.text)),
-    secret: (e) => { mine?.replaceChildren('[A secret, removed]'); add(el('div.msg.bad', e.text)); },
+    answer: (e) => { react('done'); bubble ||= add(el('div.msg.it')); bubble.replaceChildren(...markdown(e.text)); atEnd(); },
+    error: (e) => { react('error'); add(el('div.msg.bad', e.text)); },
+    secret: (e) => { react('no'); mine?.replaceChildren('[A secret, removed]'); add(el('div.msg.bad', e.text)); },
   };
   try {
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': 'page' }, body: JSON.stringify({ thread, ...body }), signal: ctl.signal });
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': MODE }, body: JSON.stringify({ thread, ...body }), signal: ctl.signal });
     const noModel = r.status === 409 && !status?.model.active;
     if (noModel) needsModel();
     else if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The dashboard did not answer.');
@@ -99,6 +103,8 @@ async function turn(body, mine) {
 }
 
 function showStep(steps, e) {
+  if (e.args?.node) look(e.args.node, 'agent');
+  if (e.status === 'failed') react('error');
   let d = steps.get(e.id);
   if (!d) { d = add(el('details.did', el('summary', ''))); steps.set(e.id, d); }
   const what = [e.args?.node, e.args?.method, e.args?.setting && `${e.args.setting} ${e.args.value}`, e.args?.search].filter(Boolean).join(', ');
@@ -111,10 +117,12 @@ function showStep(steps, e) {
 // ---------------------------------------------------------------- approvals
 
 function askCard(a, onAnswer, cls = '') {
-  const yes = el(a.danger ? 'button.danger' : 'button.primary', { disabled: !!a.type, onclick: () => done('yes') }, 'Yes, do it');
+  const elsewhere = framed && a.ownTab; // the server would refuse a yes from here
+  const yes = elsewhere ? ownTabLink('.primary') : el(a.danger ? 'button.danger' : 'button.primary', { disabled: !!a.type, onclick: () => done('yes') }, 'Yes, do it');
   const card = el(`div.ask${a.danger ? '.risky' : ''}${cls}`, { role: 'alertdialog', 'aria-label': a.title },
     el('strong', a.from ? `${a.from} wants to: ${a.title}` : a.title), a.detail && el('p', a.detail),
-    a.type && el('input', { type: 'text', placeholder: `Type ${a.type} to confirm`, autocomplete: 'off', oninput: (e) => { yes.disabled = e.target.value.trim() !== a.type; } }),
+    elsewhere && el('p', 'For your safety, say yes to this one in the dashboard\'s own tab.'),
+    a.type && !elsewhere && el('input', { type: 'text', placeholder: `Type ${a.type} to confirm`, autocomplete: 'off', oninput: (e) => { yes.disabled = e.target.value.trim() !== a.type; } }),
     el('div.end', el('button', { onclick: () => done('no') }, 'No'), yes));
   const done = (v) => { card.remove(); onAnswer(v); };
   return card;

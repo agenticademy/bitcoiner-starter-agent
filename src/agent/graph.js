@@ -81,11 +81,11 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
   }
 
   // Only reads, so it is safe that LangGraph runs it again from the top after the user answers.
-  async function approve(state) {
+  async function approve(state, config) {
     const calls = state.messages.at(-1).tool_calls;
     const asks = [];
     for (const c of calls) {
-      const p = await check(c.name, c.args);
+      const p = await check(c.name, c.args, { framed: config.configurable?.framed });
       if (p.ask) asks.push({ id: c.id, tool: c.name, ...p.ask });
     }
     if (!asks.length) return { decisions: {} };
@@ -109,7 +109,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
       else if (state.decisions[c.id] === 'no') result = { ok: false, text: 'The user said no. Do not try again. Ask what they would like instead.' };
       else {
         say('running');
-        const p = await check(c.name, c.args);
+        const p = await check(c.name, c.args, { framed: config.configurable?.framed });
         // Things may have changed while the user was deciding, so an unapproved risk still stops here.
         if (p.error) result = { ok: false, text: p.error };
         else if (p.ask && state.decisions[c.id] !== 'yes') result = { ok: false, text: 'This needs the approval of the user, and they have not given it.' };
@@ -138,8 +138,8 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
  * Runs one turn, or resumes a paused one, and reports it through emit():
  *   step { node }, token { text }, tool { id, label, status, text }, approval { asks }, answer { text }
  */
-export async function runTurn(graph, threadId, { text, decisions, setup }, emit, signal) {
-  const config = { configurable: { thread_id: threadId }, recursionLimit: 60, signal };
+export async function runTurn(graph, threadId, { text, decisions, setup, framed = false }, emit, signal) {
+  const config = { configurable: { thread_id: threadId, framed }, recursionLimit: 60, signal };
   let input;
   if (decisions) input = new Command({ resume: decisions });
   else {

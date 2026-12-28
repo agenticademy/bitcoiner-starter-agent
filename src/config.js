@@ -32,6 +32,9 @@ export function setNode(id, patch) {
 }
 export function setModel(model) { config.model = model; write(FILE, config); }
 
+export const getSite = () => config.site;
+export function setSite(allowed) { config.site = { allowed, at: new Date().toISOString() }; write(FILE, config); }
+
 export const getSecret = (name) => read(SECRETS, {})[name];
 export function setSecret(name, value) {
   const all = read(SECRETS, {});
