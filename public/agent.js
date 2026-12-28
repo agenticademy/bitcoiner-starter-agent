@@ -56,7 +56,6 @@ async function say(words) {
   text.value = ''; grow();
   $('#chips').replaceChildren(); $('#asks').querySelectorAll('.own').forEach((n) => n.remove());
   const mine = add(el('div.msg.me', words));
-  if (!status?.model.active) { needsModel(); return; }
   await turn({ text: words }, mine);
 }
 
@@ -78,10 +77,12 @@ async function turn(body, mine) {
   };
   try {
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': 'page' }, body: JSON.stringify({ thread, ...body }), signal: ctl.signal });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The dashboard did not answer.');
+    const noModel = r.status === 409 && !status?.model.active;
+    if (noModel) needsModel();
+    else if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The dashboard did not answer.');
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
     let rest = '';
-    for (;;) {
+    while (!noModel) {
       const { value, done } = await reader.read();
       if (done) break;
       rest += value;
