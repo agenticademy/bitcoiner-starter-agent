@@ -1,0 +1,64 @@
+// The practice version: the real agent and tools, in a bundle for the browser, on made-up nodes.
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+import './helpers.js';
+const { HERE, options } = await import('../practice/bundle.js');
+
+const out = mkdtempSync(path.join(os.tmpdir(), 'practice-'));
+await build({ ...options, entryPoints: { backend: path.join(HERE, 'backend.js') }, outdir: out, outExtension: { '.js': '.mjs' } });
+const { MAINNET, events, fetchHere } = await import(pathToFileURL(path.join(out, 'backend.mjs')).href);
+events();
+const get = async (p) => (await fetchHere(p)).json();
+const post = async (p, body) => { const r = await fetchHere(p, { method: 'POST', body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+let thread = 0;
+async function say(text, t = `t${++thread}`, extra = {}) {
+  const raw = await (await fetchHere('/api/chat', { method: 'POST', body: JSON.stringify({ thread: t, text, ...extra }) })).text();
+  const list = raw.split('\n\n').filter(Boolean).map((l) => JSON.parse(l.slice(6)));
+  return { thread: t, list, answer: list.findLast((e) => e.type === 'answer')?.text, tools: list.filter((e) => e.type === 'tool' && e.status !== 'running').map((e) => e.name) };
+}
+
+test('nothing in the bundle asks for Node.js', () => {
+  for (const f of readdirSync(out, { recursive: true }).filter((x) => x.endsWith('.mjs'))) assert.doesNotMatch(readFileSync(path.join(out, f), 'utf8'), /^import .*from "node:/m, f);
+});
+test('it shows every node, and says it is made up', async () => {
+  const s = await get('/api/status');
+  assert.equal(s.nodes.length, 13);
+  assert.match(`${s.system.system} ${s.system.chip}`, /practice.*not/i);
+  assert.equal(s.nodes.find((n) => n.id === 'btc-regtest').state, 'ok');
+  assert.equal(s.nodes.find((n) => n.id === 'btc-signet').state, 'syncing');
+});
+test('mainnet stays out, from a button and from the agent', async () => {
+  const r = await post('/api/act', { tool: 'start_node', args: { node: 'lnd-mainnet' } });
+  assert.equal(r.error, MAINNET); assert.equal(r.install, true);
+  assert.equal((await say('start the bitcoin mainnet node')).answer, MAINNET);
+});
+test('the agent uses the real tools', async () => {
+  const before = (await get('/api/status')).nodes.find((n) => n.id === 'btc-regtest').blocks;
+  const r = await say('mine 10 blocks');
+  assert.deepEqual(r.tools, ['mine_practice_blocks']);
+  assert.match(r.answer, new RegExp(`block ${before + 10}`));
+});
+test('it asks before deleting, and a no is a no', async () => {
+  const r = await say('delete the data of the nostr relay'), ask = r.list.find((e) => e.type === 'approval').asks[0];
+  assert.match(ask.title, /Delete all data of nostr-relay/);
+  const after = await say('', r.thread, { decisions: { [ask.id]: 'no' } });
+  assert.match(after.answer, /left it as it is/);
+  assert.equal((await get('/api/status')).nodes.find((n) => n.id === 'nostr-relay').hasData, true);
+});
+test('it never spends, and stops seed words', async () => {
+  assert.match((await say('send 100 sats to bob')).answer, /never send/);
+  const r = await say(`my words are ${'abandon '.repeat(11)}about`);
+  assert.equal(r.list.length, 1); assert.equal(r.list[0].type, 'secret');
+});
+test('the wallet refuses anything that looks real', async () => {
+  for (const to of ['lnbc1000n1pexample', 'bc1qexample', 'someone@example.com', '1BoatSLRHtKNngkdXEeobR76b53LETtpyT']) assert.match((await post('/api/wallet/lnd-regtest/send/preview', { to, amount: 10 })).error, /practice version/, to);
+  const p = await post('/api/wallet/lnd-regtest/send/preview', { to: 'practice-coffee-shop', amount: 10 });
+  assert.equal((await post('/api/wallet/lnd-regtest/send/confirm', { token: p.token })).ok, true);
+  assert.match((await post('/api/wallet/lnd-regtest/send/confirm', { token: p.token })).error, /already used/);
+});
+test('an unknown request says what it knows', async () => { assert.match((await say('sing me a song')).answer, /did not understand/); });

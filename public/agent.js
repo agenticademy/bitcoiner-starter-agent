@@ -1,6 +1,6 @@
 // The agent at the center: its moods, the conversation, and the approvals it waits for.
 import { $, api, el, markdown, ownTabLink } from './ui.js';
-import { MODE, framed } from './site.js';
+import { MODE, framed, practice, server } from './site.js';
 import { look, mood as show, react } from './character.js';
 
 const robot = $('#robot'), log = $('#log'), mood = $('#mood'), text = $('#text'), center = $('#center');
@@ -10,13 +10,16 @@ try { thread = (sessionStorage.thread ||= thread); } catch { /* a browser may re
 
 export function initAgent(d) {
   deps = d;
-  robot.addEventListener('click', () => (status?.model.active ? text.focus() : deps.openModel()));
+  if (practice) text.placeholder = 'Ask the practice agent';
+  robot.addEventListener('click', () => (talks() ? text.focus() : deps.openModel()));
   $('#chat').addEventListener('submit', (e) => { e.preventDefault(); if (sending) sending.abort(); else say(text.value); });
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!sending) say(text.value); } });
   text.addEventListener('input', grow);
 }
 const grow = () => { text.style.height = 'auto'; text.style.height = `${Math.min(text.scrollHeight, 130)}px`; };
 
+/** The agent is there to talk to: with a model, or in the practice version, which knows some requests without one. */
+const talks = () => practice || status?.model.active;
 const MOODS = { '': 'idle', acting: 'working' };
 function setMood(name, words) { for (const c of ['thinking', 'acting', 'asking', 'asleep']) robot.classList.toggle(c, c === name); mood.textContent = words; show(MOODS[name] || name); }
 export function setAgentStatus(s) {
@@ -26,13 +29,16 @@ export function setAgentStatus(s) {
   if (m.active) setMood('', `Ready. Using ${m.active.model}.`);
   else if (tool) setMood('', `${tool} is connected. Ask it about your nodes.`);
   else if (['downloading', 'checking', 'loading'].includes(m.local.phase)) setMood('thinking', 'Getting your model ready.');
+  else if (practice) setMood('', practice.guide.words());
   else setMood('asleep', 'Add a model and I can talk. Until then I still tell you the next step.');
   chips();
 }
 
 function chips() {
-  if (log.children.length && status.model.active) return $('#chips').replaceChildren();
-  const list = status.model.active
+  if (log.children.length && talks()) return $('#chips').replaceChildren();
+  const list = practice
+    ? [['Check my setup', () => say('Check my setup')], ['Mine 10 blocks', () => say('Mine 10 blocks')], ['What can this computer run?', () => say('What can this computer run?')], ['Explain the test networks', () => say('Explain the test networks')]]
+    : status.model.active
     ? [['Check my setup', () => say('Check my setup and tell me how it looks.')], ['What can this computer run?', () => say('What can this computer run, and what should I start first?')], ['Explain the test networks', () => say('Explain the difference between regtest, signet and testnet4.')]]
     : /run\?$/.test(status.next.ask || '') ? [] : [['See what fits this computer', deps.planDialog]];
   return $('#chips').replaceChildren(...list.map(([label, go]) => el('button', { type: 'button', onclick: go }, label)));
@@ -43,7 +49,7 @@ function add(node) { log.append(node); center.classList.add('talking'); atEnd();
 
 /** Used by buttons elsewhere on the page that hand a question to the agent. */
 export function talkingAbout(question) {
-  if (status?.model.active) return say(question);
+  if (talks()) return say(question);
   add(el('div.msg.me', question));
   return needsModel();
 }
@@ -80,7 +86,7 @@ async function turn(body, mine) {
     secret: (e) => { react('no'); mine?.replaceChildren('[A secret, removed]'); add(el('div.msg.bad', e.text)); },
   };
   try {
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': MODE }, body: JSON.stringify({ thread, ...body }), signal: ctl.signal });
+    const r = await server.fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': MODE }, body: JSON.stringify({ thread, ...body }), signal: ctl.signal });
     const noModel = r.status === 409 && !status?.model.active;
     if (noModel) needsModel();
     else if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'The dashboard did not answer.');

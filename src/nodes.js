@@ -3,8 +3,9 @@ import { totalmem } from 'node:os';
 import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, TUNING, hasMode, modeSizeGB, nodeById } from './catalog.js';
 import { getNode, getVersion, setNode, setVersion } from './config.js';
 import { SOURCES, findLatest, newer } from './versions.js';
-import { containers, dockerState, innerDisk, jobs, logs, removeData, startJob, stop, up, volumes } from './docker.js';
-import { exec } from './docker.js';
+import { containers, dockerState, exec, innerDisk, logs, removeData, stop, up, volumes, web } from './docker.js';
+import { jobs, startJob } from './jobs.js';
+import { connectionOf } from './connected.js';
 import { bitcoinCli, lncli, relayInfo } from './rpc/index.js';
 import { gb, nextFreePort, nodeSpace, portFree, systemInfo } from './system.js';
 
@@ -61,6 +62,7 @@ async function readLightning(node, all) {
   let wallet = null;
   try { wallet = JSON.parse(st.out).state; } catch { /* not up yet */ }
   if (!wallet) return { state: 'starting', note: 'LND is starting.' };
+  if (connectionOf(node.id) && ['NON_EXISTING', 'LOCKED'].includes(wallet)) return { state: 'attention', wallet, note: 'Its wallet is locked. Unlock it where that node runs.' };
   if (wallet === 'NON_EXISTING') return { state: 'wallet', wallet, note: 'It needs a wallet, and only you can create it: you choose the password and write down the 24 words.' };
   if (wallet === 'LOCKED') return { state: 'wallet', wallet, note: 'Its wallet is locked. Unlock it with your password.' };
   const info = await lncli(node, ['getinfo'], { timeout: 12000, readonly: true });
@@ -85,7 +87,7 @@ async function readLightning(node, all) {
 async function readOrd(node, all) {
   let s;
   try {
-    const r = await fetch(`http://127.0.0.1:${portOf(node)}/status`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    const r = await web(portOf(node), 'status', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
     s = await r.json();
   } catch { return { state: 'starting', note: 'ord opens its page once the first blocks are indexed.' }; }
   const nodeHeight = all[node.needs]?.blocks ?? null, height = s.height ?? 0;
@@ -134,6 +136,16 @@ export function explainFailure(text) {
   return hit ? { cause: hit[1], fix: hit[2] } : null;
 }
 
+/** A node the user runs outside this dashboard: only looked at. */
+async function readConnected(node, all) {
+  const base = {
+    id: node.id, label: node.label, kind: node.kind, network: node.network, connected: new URL(connectionOf(node.id).url).host, mode: 'connected', modeLabel: 'Your own node',
+    port: portOf(node), portUse: node.portUse, sizeGB: 0, needs: null, hasData: false, settings: {}, diskBytes: 0, container: null, startedAt: null, job: null,
+  };
+  try { return { ...base, ...(await READERS[node.kind](node, all)) }; }
+  catch (e) { return { ...base, state: 'attention', note: String(e.message).split('\n').pop().slice(0, 200) }; }
+}
+
 // ---------------------------------------------------------------- the whole picture
 
 let cache = { t: 0, data: null, pending: null };
@@ -152,6 +164,7 @@ async function collect() {
   const [cons, vols] = running ? await Promise.all([containers(), volumes()]) : [{}, new Set()];
   const read = {};
   const readOne = async (node) => {
+    if (connectionOf(node.id)) return readConnected(node, read);
     const c = cons[node.id], job = jobs.get(node.id), mode = modeOf(node);
     // A volume alone says little: Docker also makes it, empty, for the nodes that would read it.
     const hasData = vols.has(node.id) && (!!c || !!getNode(node.id).started);
@@ -204,6 +217,12 @@ export function mustFind(id) {
   if (!node) throw new NodeError(`There is no node called "${id}". The nodes are: ${NODES.map((n) => n.id).join(', ')}.`);
   return node;
 }
+/** Only the nodes in Docker can be started, stopped and changed here. */
+function mustRun(id) {
+  const node = mustFind(id);
+  if (connectionOf(id)) throw new NodeError(`${id} is a node you connected. I only look at it: start, stop and change it where it runs.`);
+  return node;
+}
 
 /** Refuses while Docker is still working on one of these nodes, so two jobs never cross. */
 function idle(ids) {
@@ -213,7 +232,7 @@ function idle(ids) {
 
 /** What starting a node would do: what else starts, the space it takes, and any reason not to. */
 export async function checkStart(id, wantedMode) {
-  const node = mustFind(id), snap = await snapshot();
+  const node = mustRun(id), snap = await snapshot();
   const mode = wantedMode || modeOf(node);
   if (!hasMode(node, mode)) throw new NodeError(`${node.label} has no mode "${mode}". Its modes are: ${Object.keys(node.modes).join(', ')}.`);
   if (snap.docker.state !== 'running') throw new NodeError(snap.docker.state === 'missing' ? 'Docker is not installed yet, and every node runs in Docker.' : 'Docker is not running. Start it first.');
@@ -221,6 +240,7 @@ export async function checkStart(id, wantedMode) {
   const list = [{ node, mode }], problems = [];
   const base = node.modes[mode].needsNode ? nodeById(node.needs) : null;
   if (base) {
+    if (connectionOf(base.id)) throw new NodeError(node.kind === 'lightning' ? `${node.label} can only join a Bitcoin node that runs in this dashboard, and ${base.id} is one you connected. Start it in light mode, which needs none.` : `${node.label} reads the files of its Bitcoin node, so ${base.id} would have to run in this dashboard. The one you connected does not.`);
     let baseMode = modeOf(base);
     if (node.needsMode && baseMode !== node.needsMode) {
       if (seen(base).hasData) throw new NodeError(`${node.label} needs ${base.id} in full mode, and ${base.id} already has pruned data. Delete the data of ${base.id} and start it in full mode, or leave ${node.label} out.`);
@@ -294,7 +314,7 @@ export async function startNode(id, wantedMode) {
   return { started: ids, notes, plan };
 }
 export async function stopNode(id) {
-  const node = mustFind(id), snap = await snapshot();
+  const node = mustRun(id), snap = await snapshot();
   const users = snap.nodes.filter((n) => n.needs === id && !['off', 'error'].includes(n.state)).map((n) => n.id);
   idle([id]);
   startJob(id, 'stop', (line) => stop(id, line).finally(forget));
@@ -302,7 +322,7 @@ export async function stopNode(id) {
   return { stopped: node.id, users };
 }
 export async function restartNode(id) {
-  mustFind(id);
+  mustRun(id);
   if ((await snapshot()).nodes.find((n) => n.id === id).container !== 'running') { await startNode(id); return { restarted: id }; }
   idle([id]);
   startJob(id, 'restart', async (line) => { const r = await stop(id, line); return r.error ? r : up([id], line).finally(forget); });
@@ -310,7 +330,7 @@ export async function restartNode(id) {
   return { restarted: id };
 }
 export async function deleteNodeData(id) {
-  mustFind(id);
+  mustRun(id);
   const snap = await snapshot();
   const users = snap.nodes.filter((n) => nodeById(n.id).needs === id && n.container), up1 = users.filter((n) => !['exited', 'created', 'dead'].includes(n.container)).map((n) => n.id);
   if (up1.length) throw new NodeError(`Stop ${up1.join(' and ')} first: ${up1.length > 1 ? 'they are' : 'it is'} connected to the data of ${id}.`);
@@ -350,7 +370,7 @@ export async function updateSoftware(kind) {
 
 /** Changes a mode, port or setting. A running node restarts to use it. */
 export async function changeNode(id, setting, value) {
-  const node = mustFind(id), snap = await snapshot(), seen = snap.nodes.find((n) => n.id === id);
+  const node = mustRun(id), snap = await snapshot(), seen = snap.nodes.find((n) => n.id === id);
   idle([id]);
   if (setting === 'mode') {
     if (!hasMode(node, value)) throw new NodeError(`${node.label} has no mode "${value}". Its modes are: ${Object.keys(node.modes).join(', ')}.`);
@@ -379,7 +399,7 @@ export async function changeNode(id, setting, value) {
 
 /** Mines blocks on the practice network, to a throwaway wallet or to the practice LND. */
 export async function minePractice(count = 1, toLightning = false) {
-  const node = nodeById('btc-regtest'), n = Math.min(Math.max(Math.round(Number(count) || 1), 1), 200);
+  const node = mustRun('btc-regtest'), n = Math.min(Math.max(Math.round(Number(count) || 1), 1), 200);
   const cli = async (...a) => { const r = await bitcoinCli(node, a); if (r.code !== 0) throw new NodeError((r.err || r.out).split('\n').pop()); return r.out; };
   let address;
   if (toLightning) {

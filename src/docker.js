@@ -1,5 +1,5 @@
-// Everything that talks to Docker: finding it, starting Docker Desktop, compose, exec, and the
-// long-running jobs (downloads, builds, starts and stops) the page shows as they go.
+// Everything that talks to Docker: finding it, starting Docker Desktop, compose and exec.
+// practice/docker.js stands in for this file on the website, with made-up nodes.
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -40,6 +40,8 @@ export const docker = (args, opts = {}) => {
 };
 export const compose = (args, opts) => docker(['compose', '-f', COMPOSE_FILE, '--env-file', ENV_FILE, '--progress', 'plain', ...args], opts);
 export const exec = (service, args, { user, ...opts } = {}) => docker(['exec', ...(user ? ['-u', user] : []), containerName(service), ...args], opts);
+/** Asks a program that answers on a web port of this computer (ord, the relay). */
+export const web = (port, path, opts) => fetch(`http://127.0.0.1:${port}/${path}`, opts);
 export const containerName = (service) => `${PROJECT}-${service}-1`;
 export const volumeName = (service) => `${PROJECT}_${service}`;
 
@@ -124,20 +126,7 @@ export async function innerDisk(service) {
   return r.code === 0 && f?.length >= 6 ? { total: f[1] * 1024, free: f[3] * 1024 } : null;
 }
 
-// ---------------------------------------------------------------- jobs
-
-/** service → { action, startedAt, line, done, error }. One job per node at a time: see idle() in nodes.js. */
-export const jobs = new Map();
-
-export function startJob(services, action, work) {
-  const job = { action, startedAt: Date.now(), line: '', done: false, error: null };
-  for (const s of [services].flat()) jobs.set(s, job);
-  job.promise = work((line) => { job.line = line.slice(0, 200); }).then(
-    (r) => { job.done = true; job.endedAt = Date.now(); if (r?.error) job.error = r.error; return job; },
-    (e) => { job.done = true; job.endedAt = Date.now(); job.error = e.message; return job; },
-  );
-  return job;
-}
+// ---------------------------------------------------------------- starting and stopping
 
 /** The few lines of a failed docker command that say why. */
 export function why(r) {

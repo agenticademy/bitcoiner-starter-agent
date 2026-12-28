@@ -7,6 +7,7 @@
 import * as z from 'zod';
 import { KINDS, NODE_IDS, TUNING, nodeById } from '../catalog.js';
 import { GOALS, brief, dockerGuide, plan, planText } from '../advisor.js';
+import { connectionOf } from '../connected.js';
 import { logs, openDocker } from '../docker.js';
 import { NodeError, updateSoftware, updates, changeNode, checkStart, deleteNodeData, explainFailure, forget, minePractice, modeOf, mustFind, restartNode, snapshot, startNode, stopNode } from '../nodes.js';
 import { findSecret, redact } from './secrets.js';
@@ -120,6 +121,7 @@ export const TOOLS = [
     input: z.object({ node, lines: z.number().int().min(5).max(100).optional() }),
     async run({ node: id, lines }) {
       mustFind(id);
+      if (connectionOf(id)) throw new NodeError(`${id} is a node the user connected, so its log is where it runs.`);
       const text = await logs(id, lines || 30);
       if (!text || /No such container/i.test(text)) return `${id} has never been started, so it has no log.`;
       const { state } = (await snapshot()).nodes.find((x) => x.id === id);
@@ -153,6 +155,7 @@ export const TOOLS = [
         throw new NodeError(`${KINDS[n.kind].software} has no method "${method}".${near.length ? ` Close ones: ${near.join(', ')}.` : ''}`);
       }
       if (riskFor(n.kind, method) === 'user') {
+        if (connectionOf(id)) return `REFUSED: ${method} can touch keys, coins or files, so only the user runs it, where that node runs.`;
         const no = `REFUSED: ${method} can touch keys, coins or files, so only the user runs it.${n.kind === 'lightning' ? ' For Lightning payments they can use the buttons on the card.' : ''}`;
         // On mainnet not even the command: one built from bad advice would send real money when pasted.
         return real(id) ? `${no} This is mainnet, real money, so do not write the command for them either.` : `${no} In a terminal it would be:\n${terminalCommand(n, method, params)}`;

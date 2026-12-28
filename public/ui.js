@@ -1,5 +1,5 @@
 // Small helpers shared by every part of the page. Text always goes in as text, never as HTML.
-import { MODE, framed, ownTab } from './site.js';
+import { MODE, framed, ownTab, server } from './site.js';
 
 export const $ = (s, root = document) => root.querySelector(s);
 
@@ -33,10 +33,10 @@ export const lasts = (s) => ago(s).replace(' ago', '');
 
 export async function api(path, body) {
   let r;
-  try { r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': MODE }, body: JSON.stringify(body) } : { cache: 'no-store' }); }
+  try { r = await server.fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': MODE }, body: JSON.stringify(body) } : { cache: 'no-store' }); }
   catch { throw new Error('The dashboard\'s server is not answering. Is its terminal window still open?'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered ${r.status}.`), { ownTab: j.ownTab });
+  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered ${r.status}.`), { ownTab: j.ownTab, install: j.install });
   return j;
 }
 
@@ -75,6 +75,11 @@ export function copyButton(text, label = 'Copy') {
     try { await navigator.clipboard.writeText(text); } catch { const t = el('textarea', { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
     b.textContent = 'Copied'; setTimeout(() => { b.textContent = label; }, 1400);
   } }, label);
+}
+/** Small numbered steps: [['Docker', true], ['First node', false]], where true means done. */
+export function stepper(steps) {
+  const now = steps.findIndex(([, done]) => !done);
+  return el('ol.stepper', steps.map(([name, done], i) => el(`li${done ? '.done' : i === now ? '.now' : ''}`, i === now ? { 'aria-current': 'step' } : null, name)));
 }
 export const command = (text) => el('div.command', el('code', text), copyButton(text));
 

@@ -1,10 +1,10 @@
 // The page: node cards around the agent, refreshed every few seconds.
-import { $, ago, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, gb, lasts, num, openDialog, ownTabLink, sats, setDialog } from './ui.js';
+import { $, ago, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, gb, lasts, num, openDialog, ownTabLink, sats, setDialog, stepper } from './ui.js';
 import { initAgent, setAgentStatus, showApprovals, showExternal, talkingAbout } from './agent.js';
 import { openModel, updateModel } from './model.js';
 import { walletButtons } from './wallet.js';
 import { startCharacter } from './character.js';
-import { framed, setSites, tellReady } from './site.js';
+import { framed, practice, server, setSites, tellReady } from './site.js';
 
 export let status = null;
 export let catalog = null;
@@ -32,7 +32,7 @@ const BODY = {
     el('p.height', num(n.localSat + n.onchainSat), el('small', `sats${n.network === 'mainnet' ? '' : ' of play money'}`)),
     el('dl.facts', fact('In channels', sats(n.localSat)), fact('On-chain', `${sats(n.onchainSat)}${n.onchainPendingSat ? ` (+${num(n.onchainPendingSat)} waiting)` : ''}`), fact('Can receive', sats(n.remoteSat)), fact('Channels', `${n.channels} open${n.channelsPending ? `, ${n.channelsPending} opening` : ''}`), fact('Block', `${num(n.height)}${n.nodeHeight ? ` of ${num(n.nodeHeight)}` : ''}`), fact('Peers', n.peers), fact('Software', n.version)),
     !n.channels && !n.channelsPending && el('p.note', 'No channels yet. Add coins with Receive, then open a channel.'),
-    walletButtons(n),
+    n.connected ? el('p.note', 'You connected this node, so I only look at it. Pay from its own wallet.') : walletButtons(n),
   ],
   ord: (n) => n.height !== undefined && [
     el('p.height', num(n.height), el('small', n.nodeHeight ? `of ${num(n.nodeHeight)} blocks indexed` : 'blocks indexed')),
@@ -51,6 +51,12 @@ function card(n) {
       el('p.name', n.label), el('p.note', `${n.hasData ? 'Stopped, data kept' : `${m.estimate ? 'about ' : ''}${gb(n.sizeGB)}, ${lower(n.modeLabel)}`}`),
       el('div.actions', el('button', { onclick: (e) => startFlow(n, e.currentTarget) }, 'Start'), el('button.quiet', { 'aria-label': `More for ${n.label}`, onclick: () => options(n) }, '⋯')));
   }
+  if (n.connected) {
+    return el(`article.card.s-${n.state}`, { id: `card-${n.id}` },
+      el('div.top', el('p.name', n.label, el('span.yours', 'yours')), el('span.state', stateText(n))),
+      BODY[n.kind](n), n.note && el('p.note', n.note), el('p.note', `Connected at ${n.connected}`),
+      el('div.actions', el('button', { onclick: () => methods(n) }, 'Methods'), el('button.quiet', { onclick: async () => { await api('/api/disconnect', { node: n.id }); refresh(); } }, 'Disconnect')));
+  }
   const run = n.container === 'running' || n.container === 'restarting';
   return el(`article.card.s-${n.state}`, { id: `card-${n.id}` },
     el('div.top', el('p.name', n.label, real && el('span.real', 'real money')), el('span.state', stateText(n))),
@@ -61,7 +67,7 @@ function card(n) {
     el('div.actions',
       n.state === 'starting' || n.state === 'stopping' ? null : run ? act('stop_node', 'Stop') : act('start_node', 'Start'),
       n.id === 'btc-regtest' && n.state === 'ok' && el('button', { onclick: (e) => action('mine_practice_blocks', { count: n.blocks < 101 ? 101 : 1 }, e.currentTarget) }, n.blocks < 101 ? 'Mine 101 blocks' : 'Mine a block'),
-      n.kind === 'ord' && n.height !== undefined && el('a.button', { href: `http://localhost:${n.port}`, target: '_blank', rel: 'noopener' }, 'Open explorer'),
+      n.kind === 'ord' && n.height !== undefined && !practice && el('a.button', { href: `http://localhost:${n.port}`, target: '_blank', rel: 'noopener' }, 'Open explorer'),
       n.state === 'error' && el('button', { onclick: () => talkingAbout(`What is wrong with ${n.id}, and how do I fix it?`) }, 'Ask the agent'),
       el('button.quiet.menu', { 'aria-label': `More for ${n.label}`, onclick: () => options(n) }, '⋯')));
 }
@@ -110,6 +116,7 @@ function drawRing() {
 
 function drawTop() {
   const { system: s, docker: d, space } = status;
+  if (practice) { $('#machine').textContent = 'Practice version: made-up nodes and coins'; practice.guide.top($('#gauges')); return; }
   $('#machine').textContent = `${s.system}, ${s.chip}, ${Math.round(s.memBytes / 2 ** 30)} GB memory`;
   const gauge = (name, value, used, color) => el('div.gauge', { style: `--c:${color}` }, el('div', name, ' ', el('b', value)), el('div.bar', el('i', { style: `width:${Math.round(used * 100)}%` })));
   const total = space.dockerLimit && space.limitedBy === 'docker' ? space.dockerLimit : space.hostTotal;
@@ -119,17 +126,27 @@ function drawTop() {
     gauge('Docker', dock[0], dock[2], dock[1]));
 }
 
+/** How far the setup is, until it is done. */
+function tour() {
+  const on = status.nodes.some((n) => ['ok', 'syncing'].includes(n.state)), m = status.model;
+  const steps = [['Docker', status.docker.state === 'running' || status.nodes.some((n) => n.connected)], ['First node', on], ['Model', !!(m.active || m.harness.connected)]];
+  return steps.every(([, done]) => done) ? null : stepper(steps);
+}
+
 function drawNext() {
-  const n = status.next, box = $('#next'), key = JSON.stringify(n);
+  if (practice?.guide.draw($('#next'))) return;
+  const n = status.next, box = $('#next'), key = JSON.stringify([n, tour()?.textContent]);
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   box.className = `next ${n.level}`;
   box.replaceChildren(...[
-    el('h3', n.title), n.text && el('p', n.text), n.steps && el('ol', n.steps.map((s) => el('li', s))), n.command && command(n.command),
-    (n.button || n.action || n.ask) && el('div.actions',
+    tour(), el('h3', n.title), n.text && el('p', n.text), n.steps && el('ol', n.steps.map((s) => el('li', s))), n.command && command(n.command),
+    (n.button || n.action || n.ask || n.model || n.connect) && el('div.actions',
       n.button && el('a.button.primary', { href: n.button.url, target: '_blank', rel: 'noopener' }, n.button.label),
       n.docs && n.docs !== n.button?.url && el('a.button', { href: n.docs, target: '_blank', rel: 'noopener' }, n.docsLabel || 'Official guide'),
       n.action && el('button.primary', { onclick: (e) => action(n.action.do, n.action.args || {}, e.currentTarget) }, n.action.label),
+      n.connect && el('button', { onclick: () => connectOwn() }, 'I already run a node'),
+      n.model && el('button.primary', { onclick: () => openModel() }, 'Add a model'),
       n.ask && el('button', { onclick: () => (/what (else )?can this computer run/i.test(n.ask) && !status.model.active ? planDialog() : talkingAbout(n.ask)) }, /run\?/.test(n.ask) ? 'See what fits' : 'Ask the agent')),
   ].filter(Boolean));
 }
@@ -144,7 +161,11 @@ export async function action(tool, args, button) {
     if (r.ask) { if (!(await confirm(r.ask))) return null; r = await api('/api/act', { tool, args, yes: true }); }
     refresh();
     return r.text;
-  } catch (e) { openDialog(e.ownTab ? 'One more step' : 'That did not work', [alertBox(e), !e.ownTab && el('div.end', el('button', { onclick: () => { closeDialog(); talkingAbout(`I tried ${tool.replace(/_/g, ' ')}${args.node ? ` on ${args.node}` : ''} and got: ${e.message}`); } }, 'Ask the agent'))]); return null; }
+  } catch (e) {
+    if (e.install) { openDialog('Only in your own dashboard', [el('p', e.message), el('div.end', el('button', { onclick: closeDialog }, 'Not now'), el('button.primary', { onclick: () => { closeDialog(); practice.guide.start(); } }, 'Set it up on my computer'))]); return null; }
+    openDialog(e.ownTab ? 'One more step' : 'That did not work', [alertBox(e), !e.ownTab && el('div.end', el('button', { onclick: () => { closeDialog(); talkingAbout(`I tried ${tool.replace(/_/g, ' ')}${args.node ? ` on ${args.node}` : ''} and got: ${e.message}`); } }, 'Ask the agent'))]);
+    return null;
+  }
   finally { if (button?.isConnected) button.disabled = false; }
 }
 function confirm(ask) {
@@ -179,8 +200,27 @@ function options(n) {
   openDialog(n.label, [
     el('div.actions', el('button', { onclick: () => showLog(n) }, 'Read its log'), el('button', { onclick: () => methods(n) }, 'Methods'),
       n.container === 'running' && el('button', { onclick: () => { closeDialog(); action('restart_node', { node: n.id }); } }, 'Restart'),
+      n.state === 'off' && !practice && ['bitcoin', 'lightning'].includes(n.kind) && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
       n.hasData && el('button', { onclick: () => { closeDialog(); action('delete_node_data', { node: n.id }); } }, 'Delete its data')),
     ...rows, el('p.muted.small', `Service ${n.id} in docker/compose.yml. A running node restarts to use a new setting.`), spot]);
+}
+
+/** Connects a node the user already runs, on this computer or their home network, to look at it. */
+function connectOwn(n = status.nodes.find((x) => x.id === 'btc-mainnet')) {
+  const spot = el('div'), bitcoin = n.kind === 'bitcoin', free = status.nodes.filter((x) => ['bitcoin', 'lightning'].includes(x.kind) && x.state === 'off');
+  const url = el('input', { type: 'text', spellcheck: false, value: bitcoin ? `127.0.0.1:${catalog.nodes.find((x) => x.id === n.id).port}` : '127.0.0.1:8080' });
+  const user = el('input', { type: 'text', autocomplete: 'off', spellcheck: false }), password = el('input', { type: 'password', autocomplete: 'off' }), macaroon = el('input', { type: 'password', autocomplete: 'off', placeholder: '0201036c6e64...' });
+  const go = (found) => (e) => busy(e.currentTarget, 'Trying it', async () => { await api('/api/connect', { node: n.id, url: url.value.trim(), found, user: user.value, password: password.value, macaroon: macaroon.value }); closeDialog(); refresh(); }, spot);
+  openDialog('Connect a node you already run', [
+    el('p', 'I only look at it: blocks, peers, channels and balances. I never start, stop, change or spend from it.'),
+    el('label.field', 'Which one', el('select', { onchange: (e) => connectOwn(status.nodes.find((x) => x.id === e.target.value)) }, free.map((x) => el('option', { value: x.id, selected: x.id === n.id }, x.label)))),
+    el('label.field', bitcoin ? 'Address of its RPC' : 'Address of its REST port', url),
+    el('div.end', { style: 'justify-content:flex-start' }, el('button.primary', { onclick: go(true) }, 'It runs on this computer'), el('span.muted.small', bitcoin ? 'I read its .cookie file.' : 'I read its readonly.macaroon.')),
+    el('details', el('summary.muted', { style: 'cursor:pointer' }, 'It runs on another computer, or in Umbrel or Start9'), el('div', { style: 'display:grid;gap:10px;margin-top:10px' },
+      bitcoin ? [el('label.field', 'RPC user name', user), el('label.field', 'RPC password', password)] : [el('label.field', 'readonly.macaroon, as hex', macaroon), el('p.muted.small', 'On that computer: od -An -tx1 -v readonly.macaroon | tr -d " \\n"  Not the admin one: I refuse any macaroon that can spend.')],
+      el('p.muted.small', 'It is saved in data/secrets.json, which only your user can read, and it is never shown to a model.'),
+      el('div.end', el('button.primary', { onclick: go(false) }, 'Connect')))),
+    spot]);
 }
 
 async function showLog(n) {
@@ -238,6 +278,7 @@ async function planDialog() {
 
 /** One line at the bottom: that a site shows this page, and how to stop it. */
 function showSite(allowed) {
+  if (practice) return;
   const foot = $('#foot'), name = new URL(site.sites[0]).host;
   foot.hidden = !allowed && !framed;
   foot.replaceChildren(el('span', framed ? `This runs on your computer. ${name} cannot read it.` : `${name} can show this dashboard.`),
@@ -247,6 +288,7 @@ function showSite(allowed) {
 let timer = null;
 export async function refresh() {
   clearTimeout(timer);
+  if (practice?.guide.over()) return; // their own dashboard is showing
   try {
     status = await api('/api/status');
     $('#offline').hidden = true;
@@ -267,7 +309,7 @@ showSite(site.allowed);
 initAgent({ action, planDialog, openModel });
 await refresh();
 
-const events = new EventSource('/api/events');
+const events = server.events();
 events.onmessage = (m) => {
   const e = JSON.parse(m.data);
   if (e.type === 'approvals') showApprovals(e.list);

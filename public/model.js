@@ -1,6 +1,7 @@
 // "Add a model": the user's own coding tool, their own API key, or a free model on this computer.
 import { $, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, openDialog, setDialog } from './ui.js';
 import { refresh } from './app.js';
+import { practice } from './site.js';
 
 let info = { active: null, local: { phase: 'idle' }, harness: {} }, tab = null, data = null, redrawLocal = null;
 const working = () => ['downloading', 'checking', 'loading'].includes(info.local.phase);
@@ -26,7 +27,7 @@ export async function openModel(which) {
   openDialog('Add a model', el('p.muted', 'Loading'), { wide: true, closed: () => { redrawLocal = null; } });
   try { data = await api('/api/models'); } catch (e) { setDialog(alertBox(e)); return; }
   updateModel(data);
-  tab = which || tab || (working() || info.active?.source === 'local' ? 'free' : info.active ? 'key' : 'tool');
+  tab = practice ? 'free' : which || tab || (working() || info.active?.source === 'local' ? 'free' : info.active ? 'key' : 'tool');
   draw();
 }
 function draw() {
@@ -34,7 +35,7 @@ function draw() {
   const pane = el('div', { style: 'display:grid;gap:14px', role: 'tabpanel' });
   setDialog(
     info.active && el('div.good', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px' }, el('span', `The agent uses ${info.active.model} (${info.active.label}${info.active.keyEnd ? `, key ending in ${info.active.keyEnd}` : ''}).`), el('button', { onclick: async () => { await api('/api/model/disconnect', { forgetKey: true }); info.active = null; await refresh(); openModel(tab); } }, 'Disconnect')),
-    el('div.tabs', { role: 'tablist' }, Object.entries(TABS).map(([id, [t, d]]) => el('button', { role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; draw(); } }, el('b', t), el('span', d)))),
+    !practice && el('div.tabs', { role: 'tablist' }, Object.entries(TABS).map(([id, [t, d]]) => el('button', { role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; draw(); } }, el('b', t), el('span', d)))),
     pane);
   ({ tool: toolPane, key: keyPane, free: freePane })[tab](pane);
 }
@@ -96,16 +97,16 @@ function freePane(pane) {
         m.ready && el('button.quiet', { onclick: async () => { await api('/api/model/delete', { id: m.id }); openModel('free'); } }, 'Delete file')];
     };
     pane.replaceChildren(...[
-      el('p', `Free, and tested by us at running this dashboard. This computer has ${o.memoryGB} GB of memory, shared with your nodes.`),
-      !o.supported && el('div.warn', 'There is no ready-made model runner for this computer. Run a model with Ollama or LM Studio instead, and connect it under "Your API key", Other.'),
+      ...(practice ? [el('p', 'Without a model I understand a few set requests. With one, you can talk to me freely. It runs inside this browser, on your graphics card: it is free, needs no key, and what you write stays here.'), !o.supported && el('div.warn', o.why)] : [el('p', `Free, and tested by us at running this dashboard. This computer has ${o.memoryGB} GB of memory, shared with your nodes.`)]),
+      !practice && !o.supported && el('div.warn', 'There is no ready-made model runner for this computer. Run a model with Ollama or LM Studio instead, and connect it under "Your API key", Other.'),
       l.phase === 'error' && el('div.alert', l.error),
       ...o.models.map((m) => el(`article.model${m.recommended ? '.best' : ''}${m.fits || m.tight ? '' : '.no'}`,
         el('h3', m.label, m.recommended && el('span.best-tag', 'Best for this computer')),
         el('p', `${m.about} By ${m.maker}. Passed ${m.score} of ${m.of} tests.`),
-        el('p', `${bytes(m.bytes)} download, needs about ${m.ramGB} GB of memory${m.fits ? '' : m.tight ? ', which is tight here' : ', more than this computer can spare'}. `, el('a', { href: m.licenseUrl, target: '_blank', rel: 'noopener' }, m.license), ', ', el('a', { href: m.page, target: '_blank', rel: 'noopener' }, 'model page'), m.notice && `. ${m.notice}`),
+        el('p', `${bytes(m.bytes)} download, needs about ${m.ramGB} GB of ${practice ? 'graphics ' : ''}memory${m.fits ? '' : m.tight ? ', which is tight here' : ', more than this computer can spare'}. `, el('a', { href: m.licenseUrl, target: '_blank', rel: 'noopener' }, m.license), ', ', el('a', { href: m.page, target: '_blank', rel: 'noopener' }, 'model page'), m.notice && `. ${m.notice}`),
         el('div.do', button(m)),
         l.id === m.id && working() && el('div', { style: 'grid-column:1/-1;margin-top:6px' }, el('div.bar', el('i', { style: `width:${l.phase === 'downloading' ? pct : 100}%` })), el('p', { style: 'margin-top:5px' }, l.phase === 'downloading' ? `Downloading ${l.what}: ${bytes(l.done)} of ${bytes(l.total)}. You can close this window.` : l.phase === 'checking' ? 'Checking the file against its known fingerprint.' : 'Starting it and testing that it can use tools. The first time can take a minute or two.')))),
-      el('p.muted.small', 'The model runs with llama.cpp and never leaves this computer. Files are kept in data/models.'),
+      el('p.muted.small', practice ? 'The file comes from Hugging Face and is kept by this browser. In your own dashboard you can also use your coding tool or an API key.' : 'The model runs with llama.cpp and never leaves this computer. Files are kept in data/models.'),
     ].filter(Boolean));
   };
   redrawLocal();

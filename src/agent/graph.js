@@ -11,6 +11,7 @@
 // One more check, in code: small models sometimes say "I started it" without calling anything. Such
 // an answer goes back to think once, with a note that nothing has happened.
 import { Annotation, Command, END, MemorySaver, START, StateGraph, interrupt, messagesStateReducer } from '@langchain/langgraph';
+import { AsyncLocalStorageProviderSingleton as context } from '@langchain/core/singletons';
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import * as z from 'zod';
 import { brief } from '../advisor.js';
@@ -89,7 +90,8 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
       if (p.ask) asks.push({ id: c.id, tool: c.name, ...p.ask });
     }
     if (!asks.length) return { decisions: {} };
-    return { decisions: interrupt({ asks }) }; // { [call id]: 'yes' | 'no' }
+    // Named here because a browser, where the practice version runs, forgets the config after an await.
+    return { decisions: context.runWithConfig(config, () => interrupt({ asks })) }; // { [call id]: 'yes' | 'no' }
   }
 
   async function act(state, config) {

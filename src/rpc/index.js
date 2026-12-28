@@ -1,8 +1,9 @@
 // The methods of every kind of node: search them, and call the ones the agent may call.
 import { readFileSync } from 'node:fs';
-import { containerName, docker, exec } from '../docker.js';
+import { containerName, docker, exec, web } from '../docker.js';
 import { nodeById } from '../catalog.js';
 import { getNode } from '../config.js';
+import { askBitcoin, askLnd, connectionOf } from '../connected.js';
 import { riskOf } from './risk.js';
 
 const load = (name) => JSON.parse(readFileSync(new URL(`./${name}.json`, import.meta.url), 'utf8'));
@@ -31,10 +32,11 @@ export function terminalCommand(node, method, params = []) {
 }
 
 const chainOf = (node) => (node.network === 'mainnet' ? 'main' : node.network);
-export const bitcoinCli = (node, args, opts = {}) => exec(node.id, ['bitcoin-cli', `-chain=${chainOf(node)}`, '-rpcclienttimeout=25', ...args], { user: 'bitcoin', timeout: 30000, ...opts });
+/** Both answer { code, out, err }, from a node in Docker or from one the user connected. */
+export const bitcoinCli = (node, args, opts = {}) => (connectionOf(node.id) ? askBitcoin(node, args, opts) : exec(node.id, ['bitcoin-cli', `-chain=${chainOf(node)}`, '-rpcclienttimeout=25', ...args], { user: 'bitcoin', timeout: 30000, ...opts }));
 // readonly: with LND's own read-only credential, so LND itself refuses to spend, sign or make an address.
-export const lncli = (node, args, { readonly = false, ...opts } = {}) => exec(node.id, ['lncli', `--network=${node.network}`,
-  ...(readonly ? [`--macaroonpath=/root/.lnd/data/chain/bitcoin/${node.network}/readonly.macaroon`] : []), ...args], { timeout: 30000, ...opts });
+export const lncli = (node, args, { readonly = false, ...opts } = {}) => (connectionOf(node.id) ? askLnd(node, args, opts) : exec(node.id, ['lncli', `--network=${node.network}`,
+  ...(readonly ? [`--macaroonpath=/root/.lnd/data/chain/bitcoin/${node.network}/readonly.macaroon`] : []), ...args], { timeout: 30000, ...opts }));
 
 const cleanError = (text) => text.replace(/^\[lncli\]\s*/gm, '').replace(/rpc error: code = \w+ desc = /g, '').replace(/^error code: -?\d+\s*error message:\s*/i, '').trim().slice(0, 500);
 const parse = (text) => { try { return JSON.parse(text); } catch { return text; } };
@@ -55,7 +57,7 @@ export async function callMethod(id, method, params = []) {
   const port = getNode(id).port || node.port;
   if (node.kind === 'ord') {
     const path = [method, ...args].map(encodeURIComponent).join('/').replace(/%3A/gi, ':');
-    const r = await fetch(`http://127.0.0.1:${port}/${path}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+    const r = await web(port, path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
     const text = await r.text();
     if (!r.ok) throw new Error(text.trim().slice(0, 300) || `ord answered ${r.status}: not found`);
     return parse(text);
@@ -75,7 +77,7 @@ async function inApp(id, args) {
   return r;
 }
 export async function relayInfo(port) {
-  const r = await fetch(`http://127.0.0.1:${port}/`, { headers: { Accept: 'application/nostr+json' }, signal: AbortSignal.timeout(5000) });
+  const r = await web(port, '', { headers: { Accept: 'application/nostr+json' }, signal: AbortSignal.timeout(5000) });
   if (!r.ok) throw new Error(`the relay answered ${r.status}`);
   return r.json();
 }

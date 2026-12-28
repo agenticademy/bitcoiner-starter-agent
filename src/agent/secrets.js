@@ -12,8 +12,8 @@ const sha = (b) => createHash('sha256').update(b).digest();
 function base58Payload(text) {
   let n = 0n;
   for (const c of text) n = n * 58n + BigInt(B58.indexOf(c));
-  const bytes = Buffer.from(n.toString(16).padStart(76, '0').slice(-76), 'hex'); // 33 or 34 bytes and 4 of checksum
-  for (const size of [37, 38]) { const b = bytes.subarray(38 - size), body = b.subarray(0, -4); if (sha(sha(body)).subarray(0, 4).equals(b.subarray(-4))) return body; }
+  const bytes = Uint8Array.from(n.toString(16).padStart(76, '0').slice(-76).match(/../g), (h) => parseInt(h, 16)); // 33 or 34 bytes and 4 of checksum
+  for (const size of [37, 38]) { const b = bytes.subarray(38 - size), body = b.subarray(0, -4), check = sha(sha(body)); if (b.subarray(-4).every((x, i) => x === check[i])) return body; }
   return null;
 }
 const PATTERNS = [

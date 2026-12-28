@@ -1,6 +1,9 @@
 // When agenticademy.org shows this dashboard in a frame: how the page knows, and all it tells the site.
 // The site has no way to make this page do something. See also character.js.
-export const framed = window.top !== window.self;
+// The practice version (practice/) runs inside the site and brings its own server: made-up nodes.
+export const practice = globalThis.practice || null;
+export const server = practice || { fetch: (...a) => fetch(...a), events: () => new EventSource('/api/events') };
+export const framed = !practice && window.top !== window.self;
 export const MODE = framed ? 'embed' : 'page';
 export const ownTab = `${location.origin}/`;
 

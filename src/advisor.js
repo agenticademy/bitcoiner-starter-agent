@@ -27,13 +27,13 @@ export function plan(snap, { goals = [], extraGB = 0 } = {}) {
   const memGB = gb(snap.docker.memBytes || snap.system.memBytes / 2);
   let left = free === null ? Infinity : free - reserve, mem = memGB * 0.9;
   const run = [], skip = [], have = new Map();
-  const live = (id) => { const n = snap.nodes.find((x) => x.id === id); return n.hasData ? n : null; };
+  const live = (id) => { const n = snap.nodes.find((x) => x.id === id); return n.hasData || n.connected ? n : null; };
 
   // Nodes already here keep their place: their data is on disk, and what is still to download is not free.
   for (const n of snap.nodes) {
     if (['off', 'error'].includes(n.state)) continue;
     left -= Math.max(n.sizeGB - (n.diskBytes || 0) / 1e9, 0);
-    mem -= nodeById(n.id).ramGB;
+    if (!n.connected) mem -= nodeById(n.id).ramGB;
   }
   for (const goal of order) {
     const want = [], blocked = [];
@@ -106,16 +106,20 @@ export function dockerGuide(sys) {
 
 // ---------------------------------------------------------------- the next step
 
-/** The one thing to do now: { id, title, text, action?, steps?, button?, level } */
-export function nextStep(snap) {
-  const { docker, nodes, system } = snap;
-  if (docker.state === 'missing') return { id: 'install-docker', level: 'todo', ...dockerGuide(system), text: 'Your nodes run inside Docker, a free program that keeps them apart from the rest of your computer.' };
+function dockerStep(docker, system) {
+  if (docker.state === 'missing') return { id: 'install-docker', level: 'todo', connect: true, ...dockerGuide(system), text: 'Your nodes run inside Docker, a free program that keeps them apart from the rest of your computer.' };
   if (docker.state === 'denied') return { id: 'docker-denied', level: 'todo', title: 'Let your user run Docker', text: 'Docker is running, but your user may not use it. In a terminal, run: sudo usermod -aG docker $USER. Then log out, log in and start this again.' };
-  if (docker.state === 'stopped') {
-    return docker.desktop
-      ? { id: 'open-docker', level: 'todo', title: 'Open Docker Desktop', text: 'Docker is installed but not running. The first time, it asks you to accept its terms.', action: { label: 'Open Docker', do: 'open_docker' } }
-      : { id: 'open-docker', level: 'todo', title: 'Start Docker', text: 'Docker is installed but not running. In a terminal, run: sudo systemctl start docker' };
-  }
+  return docker.desktop
+    ? { id: 'open-docker', level: 'todo', title: 'Open Docker Desktop', text: 'Docker is installed but not running. The first time, it asks you to accept its terms.', action: { label: 'Open Docker', do: 'open_docker' } }
+    : { id: 'open-docker', level: 'todo', title: 'Start Docker', text: 'Docker is installed but not running. In a terminal, run: sudo systemctl start docker' };
+}
+
+/** The one thing to do now: { id, title, text, action?, steps?, button?, model?, level }. needsModel: nothing can talk yet. */
+export function nextStep(snap, { needsModel = false } = {}) {
+  const { docker, nodes, system } = snap;
+  // Someone who only connects nodes of their own does not need Docker.
+  const first = docker.state !== 'running' && !nodes.some((n) => n.connected) ? dockerStep(docker, system) : null;
+  if (first) return first;
   const broken = nodes.find((n) => n.state === 'error');
   if (broken) return { id: `fix-${broken.id}`, level: 'problem', title: `${broken.label} has a problem`, text: broken.note, ask: `What is wrong with ${broken.id}, and how do I fix it?` };
   const wallet = nodes.find((n) => n.state === 'wallet');
@@ -126,11 +130,12 @@ export function nextStep(snap) {
     };
   }
   const on = nodes.filter((n) => n.state !== 'off');
-  if (!on.length) return { id: 'first-node', level: 'todo', title: 'Start your first node', text: 'Docker is ready. The practice network starts in seconds and downloads no blockchain, so it is a good first node.', action: { label: 'Start the practice network', do: 'start_node', args: { node: 'lnd-regtest' } }, ask: 'What can this computer run?' };
+  if (!on.length) return { id: 'first-node', level: 'todo', title: 'Start your first node', text: 'Docker is ready. The practice network starts in seconds and downloads no blockchain, so it is a good first node.', action: { label: 'Start the practice network', do: 'start_node', args: { node: 'lnd-regtest' } }, ask: 'What can this computer run?', connect: true };
   const practice = nodes.find((n) => n.id === 'btc-regtest');
   if (practice.state === 'ok' && practice.blocks === 0) return { id: 'mine', level: 'todo', title: 'Mine your first blocks', text: 'Your practice network is empty. On it, you make the blocks.', action: { label: 'Mine 101 blocks', do: 'mine_practice_blocks', args: { count: 101 } } };
   const starting = on.filter((n) => n.state === 'starting' || n.state === 'stopping'), syncing = on.filter((n) => n.state === 'syncing');
   if (starting.length) return { id: 'wait', level: 'busy', title: `${starting[0].label} is ${starting[0].state === 'stopping' ? 'stopping' : 'starting'}`, text: starting[0].note };
+  if (needsModel) return { id: 'add-model', level: 'todo', title: 'Now give me a model, and we can talk', text: 'Use the coding tool you already have, an API key, or a free model that runs on this computer.', model: true };
   const update = snap.updates?.find((u) => nodes.some((n) => n.kind === u.kind && (n.hasData || n.state !== 'off')));
   if (update) return { id: `update-${update.kind}-${update.to}`, level: 'todo', title: `${update.software} ${update.to} is out`, text: `You run ${update.from}. New releases often fix security problems, so update soon.`, action: { label: `Update ${update.software}`, do: 'update_software', args: { kind: update.kind } }, docs: update.notes, docsLabel: 'What is new' };
   if (syncing.length) {
@@ -158,7 +163,7 @@ const nodeLine = (n) => {
   if (n.peers !== undefined) facts.push(`${n.peers} peers`);
   if (n.channels !== undefined) facts.push(`${n.channels} channels`);
   if (n.diskBytes) facts.push(`${round(n.diskBytes / 1e9)} GB on disk`);
-  return `${n.id}: ${n.state}, ${n.mode} mode, port ${n.port}${facts.length ? `, ${facts.join(', ')}` : ''}${n.note ? `. ${n.note}` : ''}`;
+  return `${n.id}: ${n.state}, ${n.connected ? 'a node the user runs elsewhere and connected here, so you can only read it' : `${n.mode} mode, port ${n.port}`}${facts.length ? `, ${facts.join(', ')}` : ''}${n.note ? `. ${n.note}` : ''}`;
 };
 
 export function brief(snap, { all = false } = {}) {

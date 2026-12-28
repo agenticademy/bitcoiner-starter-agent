@@ -1,0 +1,36 @@
+// Small stand-ins, in the browser, for what src/ reads from the computer. build.js points each
+// import here: src/config.js, src/system.js, src/versions.js, node:fs, node:os and node:crypto.
+import { sha256 } from '@noble/hashes/sha2.js';
+import { FILES, VERSIONS } from 'practice:data';
+
+// src/config.js: choices live as long as the page does
+const nodes = {};
+export const getNode = (id) => nodes[id] || {};
+export const setNode = (id, patch) => { nodes[id] = { ...getNode(id), ...patch }; };
+export const getVersion = (kind) => VERSIONS[kind];
+export const setVersion = () => {};
+export const getSite = () => ({ allowed: false });
+for (const id of ['btc-regtest', 'lnd-regtest', 'nostr-relay', 'btc-signet']) setNode(id, { started: true });
+
+// src/connected.js: nothing to connect to from a web page
+export const connectionOf = () => null;
+export const askBitcoin = null, askLnd = null;
+
+// src/versions.js: the practice version never looks for updates
+export const SOURCES = {};
+export const findLatest = async () => null;
+export const newer = () => false;
+
+// src/system.js
+export const GB = 1e9;
+export const gb = (bytes) => Math.round((bytes / GB) * 10) / 10;
+export const systemInfo = async () => ({ platform: 'practice', arch: 'practice', system: 'Practice version', chip: 'nothing here is real', cpus: 8, memBytes: 32 * 2 ** 30, drives: [] });
+export const nodeSpace = async () => ({ desktop: true, folder: null, drive: null, fs: null, hostFree: 200e9, hostTotal: 500e9, dockerFree: null, dockerLimit: null, free: 200e9, limitedBy: 'drive' });
+export const portFree = async () => true;
+export const nextFreePort = async (from) => from;
+
+// node:fs, node:os and node:crypto
+export const readFileSync = (url) => FILES[String(url).split('/').pop()];
+export const totalmem = () => 16 * 2 ** 30;
+export const createHash = () => { let data; const h = { update: (b) => { data = b; return h; }, digest: () => sha256(data) }; return h; };
+export const randomUUID = () => crypto.randomUUID();

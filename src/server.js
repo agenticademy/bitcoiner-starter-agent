@@ -11,13 +11,14 @@ import { findSecret, secretWarning } from './agent/secrets.js';
 import { prepare, runTool } from './agent/tools.js';
 import { KINDS, NETWORKS, NODES, TUNING, nodeById } from './catalog.js';
 import { getSecret, setSite } from './config.js';
+import { ConnectError, connectNode, connectionOf, disconnectNode } from './connected.js';
 import { logs } from './docker.js';
 import { OWN_TAB, siteAllowed, sites } from './site.js';
 import { wallet, WalletError } from './lightning.js';
 import { harness, harnessGuide, mcpHandler } from './mcp.js';
 import { deleteLocal, localState, offers, onLocal, stopLocal } from './models/local.js';
 import { PROVIDERS, ModelError, activeModel, connectKey, connectLocal, disconnectModel, explain, listModels, restoreModel } from './models/providers.js';
-import { NodeError, checkUpdates, mustFind, snapshot } from './nodes.js';
+import { NodeError, checkUpdates, forget, mustFind, snapshot } from './nodes.js';
 import { ROOT } from './paths.js';
 import { run } from './run.js';
 import { RPC, callMethod, methodOf, riskFor, terminalCommand } from './rpc/index.js';
@@ -54,13 +55,13 @@ class Refused extends Error {}
 class OwnTab extends Error { constructor() { super(OWN_TAB); } }
 
 const GET = {
-  '/api/status': async () => { const s = await snapshot(); return { ...s, next: nextStep(s), model: modelInfo(), approvals: pendingApprovals(), version: VERSION }; },
+  '/api/status': async () => { const s = await snapshot(), m = modelInfo(); return { ...s, next: nextStep(s, { needsModel: !m.active && !m.harness.connected && m.local.phase === 'idle' }), model: m, approvals: pendingApprovals(), version: VERSION }; },
   '/api/catalog': async () => ({
     kinds: KINDS, networks: NETWORKS, goals: GOALS, tuning: Object.fromEntries(Object.entries(TUNING).map(([k, { args, ...t }]) => [k, t])),
     nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, defaultMode: n.defaultMode, needs: n.needs, modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
   }),
   '/api/plan': async (q) => plan(await snapshot(), { goals: (q.goals || '').split(',').filter(Boolean), extraGB: Number(q.extra) || 0 }),
-  '/api/logs': async (q) => { mustFind(q.node); return { text: await logs(q.node, 200) }; },
+  '/api/logs': async (q) => { mustFind(q.node); if (connectionOf(q.node)) throw new NodeError('Its log is where that node runs.'); return { text: await logs(q.node, 200) }; },
   '/api/methods': async (q) => ({ version: RPC[q.kind]?.version, methods: (RPC[q.kind]?.methods || []).map((m) => ({ ...m, risk: riskFor(q.kind, m.name) })) }),
   '/api/models': async () => ({
     offers: offers(), ...modelInfo(), harnesses: harnessGuide(`http://127.0.0.1:${PORT}/mcp`),
@@ -86,11 +87,19 @@ const POST = {
     const n = mustFind(node);
     if (!methodOf(n.kind, method)) throw new NodeError(`There is no method "${method}".`);
     const risk = riskFor(n.kind, method), list = params.map(String);
+    if (risk === 'user' && connectionOf(node)) throw new NodeError('This one can touch keys, coins or files, so run it yourself where that node runs.');
     if (risk === 'user') return { terminal: terminalCommand(n, method, list) };
     if (risk === 'change' && framed && n.network === 'mainnet') throw new OwnTab();
     if (risk === 'change' && !yes) return { ask: { title: `Run ${method} on ${node}?`, detail: methodOf(n.kind, method).about } };
     try { return { result: await callMethod(node, method, list) }; } catch (e) { throw new NodeError(e.message); }
   },
+  // Nodes the user already runs. The agent has no tool for this: only a person types a password.
+  '/api/connect': async ({ node, ...how }) => {
+    const n = mustFind(node), now = (await snapshot(0)).nodes.find((x) => x.id === node);
+    if (now.container === 'running') throw new NodeError(`Stop ${node} here first. A card shows one node: the one in this dashboard, or yours.`);
+    await connectNode(n, how); forget(); return { ok: true };
+  },
+  '/api/disconnect': async ({ node }) => { disconnectNode(mustFind(node)); forget(); return { ok: true }; },
   '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(); return { ok: answer(id, !!yes) }; },
   // The user's yes to showing this dashboard on the site. The framed page can only take it back.
   '/api/site': async ({ allow }, framed) => { if (allow && framed) throw new OwnTab(); setSite(!!allow); broadcast({ type: 'site', allowed: !!allow }); return { allowed: !!allow }; },
@@ -150,6 +159,7 @@ async function handle(req, res) {
   if (req.method === 'GET') {
     if (route === '/api/events') { openSse(res); pages.add(res); sse(res, { type: 'hello' }); const beat = setInterval(() => res.write(': beat\n\n'), 25000); res.on('close', () => { pages.delete(res); clearInterval(beat); }); return undefined; }
     const w = /^\/api\/wallet\/([a-z0-9-]+)\/(activity|invoice|peers)$/.exec(route);
+    if (w && connectionOf(w[1])) throw new NodeError('This is a node you connected, and I only look at it.');
     if (w) return json(res, 200, await wallet(w[1], w[2], Object.fromEntries(url.searchParams)));
     if (Object.hasOwn(GET, route)) return json(res, 200, await GET[route](Object.fromEntries(url.searchParams)));
     return serveFile(route, res);
@@ -163,6 +173,7 @@ async function handle(req, res) {
     const body = await readBody(req);
     if (route === '/api/chat') return chat(req, res, body, framed);
     const w = /^\/api\/wallet\/([a-z0-9-]+)\/(receive|(?:send|channel)\/(?:preview|confirm))$/.exec(route);
+    if (w && connectionOf(w[1])) throw new NodeError('This is a node you connected, and I only look at it. Pay from its own wallet.');
     if (w && framed && nodeById(w[1])?.network === 'mainnet') throw new OwnTab();
     if (w) return json(res, 200, await wallet(w[1], w[2], body));
     if (Object.hasOwn(POST, route)) return json(res, 200, await POST[route](body, framed));
@@ -195,7 +206,7 @@ const server = createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (res.headersSent) return res.end();
     if (e instanceof OwnTab) return json(res, 409, { error: e.message, ownTab: true });
-    const known = e instanceof NodeError || e instanceof WalletError || e instanceof ModelError;
+    const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof ModelError;
     if (!known && !(e instanceof Refused)) console.error(`${req.method} ${req.url.split('?')[0]}:`, e);
     return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.' });
   });
