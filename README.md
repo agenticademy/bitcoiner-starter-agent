@@ -59,7 +59,7 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 **Networks.** Mainnet is real money. Testnet4 and signet are public test networks with free coins. Regtest is a private practice network that lives only on your computer.
 
-**Nodes you already run.** On the card of its network, press **⋯** and **Connect one I already run**. It works with Bitcoin Core over RPC and with LND over REST, on this computer or on your home network (Umbrel and Start9 included, though we have not tried those two). The dashboard only looks at them: it never starts, stops, changes or spends from them. For LND it takes only `readonly.macaroon`, and refuses one that can spend. You do not need Docker for this.
+**Nodes you already run.** Press **Find my nodes** at the top. It looks for Bitcoin Core, LND, ord and Nostr relays, run natively or in Docker, and **Connect all** puts each on the card of its network. It looks on this computer, or on another one you reach with `ssh`: write it as you do there, like `you@mac-mini.local`. The dashboard only looks at these nodes: it never starts, stops, changes or spends from them, and never publishes to a relay. For LND it takes only `readonly.macaroon`, and refuses one that can spend. For a node it does not find, press **⋯** on its card and **Connect one I already run**. Umbrel and Start9 should work that way, though we have not tried those two. You do not need Docker for any of this. [How it looks](docs/find-nodes.md).
 
 **Storage.** A full mainnet node takes about 1 TB, so plan a 2 TB SSD. A pruned one checks everything and takes about 27 GB, but ord cannot use it. Each test network takes 30 to 40 GB. [All sizes and their sources](docs/storage.md).
 
@@ -71,10 +71,11 @@ Images are pinned by their digest, so nobody can swap one behind a version numbe
 
 ## What the agent can and cannot do
 
-It has 14 fixed actions: check the setup, recommend nodes, start, stop, restart, change and update nodes, read logs, look up and call RPC methods, mine practice blocks, help with Docker, and delete a node's data. It has no shell.
+It has 15 fixed actions: check the setup, recommend nodes, start, stop, restart, change and update nodes, read logs, look up and call RPC methods, build a transaction for you to sign, mine practice blocks, help with Docker, and delete a node's data. It has no shell.
 
 - **It asks first** before it starts a mainnet node for the first time, stops or changes one, deletes data, updates a program, starts something that does not fit, or calls a method that changes a node.
-- **It can never** send coins, pay, open or close channels, create or unlock a wallet, or read a key, seed or password. You do that with the buttons on the Lightning card or in your own terminal.
+- **It can build a transaction, and only you can sign it.** Give it an address or a public descriptor (single key, multisig or timelock), where the money goes and how much. It makes a PSBT, the format wallets and hardware signers read, and shows it on a card to check, copy or save. You sign and send it in your own wallet.
+- **It can never** sign or send coins, pay, open or close channels, create or unlock a wallet, or read a key, seed or password. You do that with the buttons on the Lightning card or in your own terminal.
 
 These locks do not depend on the model behaving well:
 
@@ -83,6 +84,8 @@ These locks do not depend on the model behaving well:
 3. **No keys in mainnet Bitcoin.** That node runs with its wallet off, so it holds nothing to steal. To use its wallet, remove `-disablewallet=1` in `docker/compose.yml`.
 4. **No way to the mainnet wallet.** The agent cannot delete the Lightning mainnet node, not even with your yes, and does not write commands that move real money.
 5. **Secrets stop at the door.** If you paste seed words or a private key in the chat, the dashboard stops the message before any model sees it. It also hides them in what the nodes answer. It knows English seed words, private keys (WIF, xprv), Nostr keys and LND credentials.
+
+6. **Your addresses only.** In the chat, a transaction can pay only to an address that you wrote there. One that comes from a log, a page or the model's own mind is refused. For a coding tool, whose chat the dashboard cannot see, the page shows you the addresses first and waits for your yes. Then the dashboard checks that what the node built pays exactly what was asked.
 
 It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Press **⋯** and then **Methods** on a card to browse them.
 
@@ -95,7 +98,8 @@ It knows every method of Bitcoin Core and LND, taken from the programs themselve
 ## Privacy and safety
 
 - Everything listens on `127.0.0.1`, so other computers cannot reach the dashboard or the nodes' ports. The dashboard also refuses requests from other websites open in your browser.
-- **A node you connect** is asked directly from this computer. Its password or read-only credential stays in `data/secrets.json`, no model sees it, and it goes only to the address you typed. Outside your home network the dashboard insists on `https`.
+- **Find my nodes** runs a few fixed commands that only read, on this computer or on the one you name, with the SSH key you already use. It never scans a network, never asks for a password, and never reads `admin.macaroon`.
+- **A node you connect** is asked directly from this computer, or through your SSH connection. Its password or read-only credential stays in `data/secrets.json`, no model sees it, and it goes only to that node. Outside your home network the dashboard insists on `https`.
 - **agenticademy.org can show the dashboard inside its page**, only after you approve it once on this computer. It cannot read it or press anything, and learns only which setup steps are done. Deleting data and changing mainnet nodes stay in the dashboard's own tab. Press **Stop** at the bottom of the page to end it. [How it works](docs/embed.md).
 - The Nostr relay accepts any program on this computer, and that includes web pages, as Nostr web apps need. Do not keep private notes in it.
 - Any program running as your user can use the nodes, as with any local node. **That includes a coding tool with access to your terminal.** The limits above hold for the actions it gets from this dashboard, not for commands that you let it run by itself.

@@ -24,7 +24,8 @@ function why(host, err, code) {
   if (/Permission denied|Too many authentication/i.test(err)) return `${name} did not accept your SSH key. It has to let you in without a password: run "ssh-copy-id ${host}" once in a terminal, or load your key with ssh-add.`;
   if (/resolve hostname|not known/i.test(err)) return `I cannot find ${name}. Check the name, or use its address.`;
   if (/timed out|refused|No route|unreachable|no answer after/i.test(err)) return `${name} does not answer over SSH. Is it on? On a Mac, turn on System Settings, General, Sharing, Remote Login.`;
-  return `SSH to ${name} failed: ${err.split('\n').filter(Boolean).pop()?.slice(0, 160) || 'no reason given'}`;
+  if (!err.trim() || /closed by remote host|Broken pipe|connection reset/i.test(err)) return `The connection to ${name} dropped. I keep trying.`;
+  return `SSH to ${name} failed: ${err.split('\n').filter(Boolean).pop()?.slice(0, 160)}`;
 }
 /** Runs a fixed command there, or here when host is null, and returns what it printed. */
 export async function runOn(host, command, input = '\n', timeout = 25000) {

@@ -9,7 +9,7 @@ Thank you for looking. You do not need to be a Bitcoin or an AI expert: a clear 
 - **Models.** Test a free model with `npm run eval` and share the result. Smaller ones that pass are gold. See [docs/models.md](docs/models.md).
 - **Seed words in other languages.** The chat stops English seed words before a model sees them. The other official lists are missing.
 - **Real sizes.** Several storage figures are our estimates. If you run ord or LND, tell us how much they take. See [docs/storage.md](docs/storage.md).
-- **Nodes people already run.** Connecting Umbrel, Start9 and other home nodes is written but not tried on them.
+- **Nodes people already run.** Connecting Umbrel, Start9 and other home nodes is written but not tried on them, and `Find my nodes` does not know their folders yet (`src/finder.js`).
 - **The practice version.** It understands a few set requests in English and Spanish, in `practice/phrases.js`. More ways to say them, and more languages, are easy to add.
 - **More nodes,** like Core Lightning. Open an issue first, so we agree on how it should work.
 

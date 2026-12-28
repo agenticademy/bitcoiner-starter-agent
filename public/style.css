@@ -198,7 +198,7 @@ html:has(.live.all) { overflow: hidden; } .live.all { display: block; position: 
 }
 @media (max-width: 760px) {
   header { grid-template-columns: 1fr auto; padding: 10px 14px; gap: 10px; position: static; }
-  .tools { grid-column: 1 / -1; } .gauges { flex: 1; justify-content: stretch; } .gauge { flex: 1; }
+  .tools { grid-column: 1 / -1; gap: 12px; } #find-button { flex: none; } .gauges { flex: 1; min-width: 0; gap: 12px; justify-content: stretch; } .gauge { flex: 1; min-width: 0; width: auto; }
   .brand p { display: none; }
   .model-button { max-width: 190px; padding: 8px 14px; }
   main { grid-template-columns: minmax(0, 1fr); padding: 14px; gap: 18px; }

@@ -206,7 +206,7 @@ function options(n) {
 }
 
 const LOOKS = 'I only look at them: I never start, stop, change or spend from them, and I never publish to a relay.';
-const FOUND = { free: 'Ready to connect', connected: 'Already connected', other: 'Its card shows another one now', busy: 'Left out: its card shows the one that runs in this dashboard', twice: 'Left out: a second one for the same card' };
+const FOUND = { free: 'Ready to connect', connected: 'Already connected', other: 'Its card shows another connection now', busy: 'Left out: its card shows the one that runs in this dashboard', twice: 'Left out: a second one for the same card' };
 
 /** One action for every node the user already runs, here or on one other computer. */
 function findDialog() {
@@ -230,11 +230,10 @@ function showFound(spot, r, where) {
   const draw = () => { const n = count('free') + (swap.checked ? others : 0); go.textContent = n === 1 ? 'Connect it' : `Connect all ${n}`; go.hidden = !n; };
   draw();
   spot.replaceChildren(el('div', { style: 'display:grid;gap:12px', role: 'status' },
-    el('b', r.nodes.length ? `I found ${r.nodes.length === 1 ? 'one' : r.nodes.length} ${where}` : `I found no running node ${where}`),
+    el('div.row', { style: 'justify-content:space-between;align-items:center' }, el('b', r.nodes.length ? `I found ${r.nodes.length === 1 ? 'one' : r.nodes.length} ${where}` : `I found no running node ${where}`), go), error,
     r.nodes.length ? el('ul.found', r.nodes.map((n) => el('li', el('span', el('b', n.label), el('span.muted', ` ${n.place}`)), el(`span.${n.state === 'free' ? 'ready' : 'off'}`, FOUND[n.state])))) : '',
     r.missed.length ? el('div', el('p.muted.small', 'I also saw these, but could not use them:'), el('ul.small', r.missed.map((m) => el('li', `${m.what}: ${m.why}`)))) : '',
-    others ? el('label.check', swap, el('span', others === 1 ? 'Also move that other card to this one' : `Also move those ${others} other cards to these ones`)) : '',
-    error, el('div.end', go)));
+    others ? el('label.check', swap, el('span', others === 1 ? 'Use this one on that card instead' : `Use these on those ${others} cards instead`)) : ''));
 }
 
 /** Connects one node by its address, on this computer or their home network. */

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { NODES, nodeById } from './catalog.js';
 import { getSecret } from './config.js';
-import { ConnectError, canSpend, certOf, connectionOf, keep, placeOf, whoIs, withPort } from './connected.js';
+import { ConnectError, canSpend, certOf, connectionOf, cookiePlaces, file, keep, macaroonPlace, placeOf, whoIs, withPort } from './connected.js';
 import { OtherError, PATHS, closeTunnels, hostName, readFiles, runOn } from './other.js';
 
 const NETS = ['mainnet', 'testnet4', 'signet', 'regtest'], RPC = { mainnet: 8332, testnet4: 48332, signet: 38332, regtest: 18443 };
@@ -147,6 +147,12 @@ async function search(host) {
       else if (p.args.includes('relay') || options(p.args)['http-port'] || p.args.includes('server')) throw new ConnectError('I cannot see which port it uses');
     } catch (e) { if (e instanceof OtherError) throw e; missed.push({ what: p.what, why: e.message }); }
   }));
+  // Windows has none of those commands, so there it tries the usual folders and ports.
+  if (!host && process.platform === 'win32') for (const n of NETS) {
+    const cookie = cookiePlaces(n).find((p) => file(p)), macaroon = file(macaroonPlace(n));
+    if (cookie) found.push({ kind: 'bitcoin', c: { url: `http://127.0.0.1:${RPC[n]}/`, cookie }, secret: null, what: `Bitcoin Core on ${n}` });
+    if (macaroon && !canSpend(macaroon.toString('hex'))) found.push({ kind: 'lightning', c: { url: 'https://127.0.0.1:8080/' }, secret: macaroon.toString('hex'), what: `LND on ${n}` });
+  }
   // Each one says who it is, and that decides its card.
   await Promise.all(found.map(async (f) => {
     let last = null;

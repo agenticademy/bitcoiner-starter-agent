@@ -173,7 +173,7 @@ export const TOOLS = [
       node: z.enum(NODE_IDS.filter((id) => id.startsWith('btc-'))).describe('The Bitcoin node of the right network'),
       pay: z.array(z.object({ address: z.string().max(100), sats: z.number().int().min(1).max(21e14).optional().describe('In sats: 0.001 BTC is 100000. Leave out only to send everything') })).min(1).max(20),
       from: z.string().max(3000).optional().describe('The address or public descriptor of the user that holds the money'),
-      coins: z.array(z.string().regex(/^[0-9a-f]{64}:\d{1,6}$/i)).max(200).optional().describe('Instead of from: the exact coins, as txid:vout'),
+      coins: z.array(z.string().regex(/^[0-9a-f]{64}:[0-9]{1,6}$/i)).max(200).optional().describe('Instead of from: the exact coins, as txid:vout'),
       change_address: z.string().max(100).optional().describe('Leave out to send the change back to where the money was'),
       fee_rate: z.number().min(0.1).max(1000).optional().describe('In sats per vbyte. Leave out to use the estimate of the node'),
       message: z.string().max(80).optional().describe('Public text to write on the chain, only if the user asks'),

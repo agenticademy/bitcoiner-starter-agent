@@ -22,16 +22,16 @@ export async function addressOf(c) {
   return `${u.protocol}//127.0.0.1:${port}/`;
 }
 const secretName = (id) => `node ${id}`;
-const file = (p, how) => { try { return readFileSync(p, how); } catch { return null; } };
+export const file = (p, how) => { try { return readFileSync(p, how); } catch { return null; } };
 
 // ---------------------------------------------------------------- where programs keep their files
 
 const HOME = os.homedir(), DIRS = { darwin: path.join(HOME, 'Library', 'Application Support'), win32: process.env.LOCALAPPDATA || HOME }[process.platform] || HOME;
 const inDir = (name) => (process.platform === 'linux' ? path.join(HOME, `.${name.toLowerCase()}`) : path.join(DIRS, name));
 const BITCOIN_DIRS = [inDir('Bitcoin'), ...(process.platform === 'win32' ? [path.join(process.env.APPDATA || HOME, 'Bitcoin')] : [])];
-const cookiePlaces = (network) => BITCOIN_DIRS.map((d) => path.join(d, network === 'mainnet' ? '' : network, '.cookie'));
+export const cookiePlaces = (network) => BITCOIN_DIRS.map((d) => path.join(d, network === 'mainnet' ? '' : network, '.cookie'));
 const LND_DIR = inDir('Lnd');
-const macaroonPlace = (network) => path.join(LND_DIR, 'data', 'chain', 'bitcoin', network, 'readonly.macaroon');
+export const macaroonPlace = (network) => path.join(LND_DIR, 'data', 'chain', 'bitcoin', network, 'readonly.macaroon');
 
 // ---------------------------------------------------------------- asking them
 
