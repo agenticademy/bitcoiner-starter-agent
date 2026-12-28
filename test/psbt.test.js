@@ -69,8 +69,8 @@ test('an address must come from the user', async () => {
   // Nor an amount: a small model that turns 0.001 BTC into 10000 sats is stopped, and told the right one.
   const one = (sats, text) => prepare('build_transaction', { ...ask, pay: [{ address: SHOP, sats }] }, { said: `${text} to ${SHOP} from ${MINE}` }).then((p) => p.error);
   assert.match(await one(10000, 'send 0.001 BTC'), /never asked for 10000 sats.*0\.001 BTC, which is 100000 sats/);
-  for (const [sats, text] of [[100000, '0.001 BTC'], [100000, '0,001 btc'], [100000, '100k sats'], [100000, '100,000 sats'], [100000, '100.000 satoshis'], [50000, '50 mil sats'], [100000000, '1 bitcoin'], [2000, 'pay 2000']]) assert.equal(await one(sats, text), undefined, text);
-  for (const [sats, text] of [[1000, '100 sats'], [100000000, '1 sat'], [5, 'five']]) assert.match(await one(sats, text), /never asked/);
+  for (const [sats, text] of [[100000, '0.001 BTC'], [100000, '0,001 btc'], [100000, '100k sats'], [100000, '100,000 sats'], [100000, '100.000 satoshis'], [50000, '50 mil sats'], [100000000, '1 bitcoin'], [2000, 'pay 2000'], [50000000, '0.5'], [150000000, '1.500 BTC'], [2500, '2.5k sats']]) assert.equal(await one(sats, text), undefined, text);
+  for (const [sats, text] of [[1000, '100 sats'], [100000000, '1 sat'], [5, 'five'], [100000000, '0.001 BTC'], [100, '100,000 sats'], [600000000, 'in 6 blocks, 0.5 BTC'], [5000000000, '0.5 BTC'], [5000, '0.0005 BTC']]) assert.match(await one(sats, text), /never asked/);
   // A coding tool's chat is not here to check, so the user says yes to the addresses on the page.
   assert.match((await prepare('build_transaction', ask)).ask.detail, new RegExp(SHOP));
 });
@@ -82,6 +82,27 @@ test('a text that talks the model into another address gets nowhere', async () =
   const ends = events.filter((e) => e.type === 'tool' && e.status !== 'running').map((e) => e.text);
   assert.equal(ends.length, 3); for (const t of ends) assert.match(t, /^REFUSED/);
   assert.equal(listDrafts().length, n);
+});
+const chat = (...replies) => ({ bindTools: () => ({ invoke: async () => { const r = replies.shift(); return typeof r === 'string' ? new AIMessage(r) : new AIMessage({ content: r.words || '', tool_calls: [{ id: `t${replies.length}`, type: 'tool_call', name: 'build_transaction', args: r.args }] }); } }) });
+async function talk(model, ...asks) {
+  const graph = buildGraph(() => ({ chat: model })), all = [];
+  for (const text of asks) { const events = []; await runTurn(graph, 'talk', { text, setup: 'S' }, (e) => events.push(e)); all.push(events); }
+  return all.map((events) => ({ answer: events.findLast((e) => e.type === 'answer').text, tokens: events.filter((e) => e.type === 'token').map((e) => e.text).join(''), events }));
+}
+test('the answer about a new transaction is written from the transaction, whatever the model would say', async () => {
+  for (const [text, sats, btc] of [['0.001 BTC', 100000, '0.001 BTC (100,000 sats)'], ['546 sats', 546, '0.00000546 BTC (546 sats)'], ['0.0015 btc', 150000, '0.0015 BTC (150,000 sats)'], ['12345 sats', 12345, '0.00012345 BTC (12,345 sats)']]) {
+    const [r] = await talk(chat({ args: { ...ask, pay: [{ address: SHOP, sats }] }, words: 'I will send 50 BTC.' }, 'Sends 50 BTC to the shop.'), `Build it: ${text} to ${SHOP} out of ${MINE}`);
+    assert.ok(r.answer.includes(`**Pays:** ${btc} to \`${SHOP}\``), r.answer); assert.doesNotMatch(r.answer, /50 BTC/); assert.match(r.answer, /did not sign it or send it/);
+    assert.ok(r.events.some((e) => e.type === 'retract'), 'what the model said before is taken back');
+  }
+  const [es] = await talk(chat({ args: ask }), `Armame una transacción de 100000 sats para ${SHOP} desde mi dirección ${MINE}`);
+  assert.match(es.answer, /lista para firmar[\s\S]*\*\*Paga:\*\* 0\.001 BTC \(100,000 sats\)/);
+});
+test('later, a wrong amount is taken out and the real ones are added, and a right one is left alone', async () => {
+  const first = `Build it: 0.001 BTC to ${SHOP} out of ${MINE}`;
+  const [, bad] = await talk(chat({ args: ask }, 'You are sending 1 BTC to the shop, with a fee of 282 sats.'), first, 'How much is it?');
+  assert.doesNotMatch(bad.answer, /1 BTC to/); assert.match(bad.answer, /\[see the card\][\s\S]*0\.001 BTC \(100,000 sats\)/); assert.equal(bad.tokens, '', 'nothing is shown before it is checked');
+  for (const fine of ['You are sending 0.001 BTC, which is 100,000 sats.', 'It uses 1 coin and waits for you to sign it.']) { const [, ok] = await talk(chat({ args: ask }, fine), first, 'Tell me again?'); assert.equal(ok.answer, fine); }
 });
 test('it can only ask a node for these methods, and none signs, sends or uses a wallet', () => {
   const used = [...readFileSync(new URL('../src/psbt.js', import.meta.url), 'utf8').matchAll(/core\(node, '(\w+)'/g)].map((m) => m[1]);

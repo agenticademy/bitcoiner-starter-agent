@@ -41,6 +41,22 @@ export const lncli = (node, args, { readonly = false, ...opts } = {}) => (connec
 const cleanError = (text) => text.replace(/^\[lncli\]\s*/gm, '').replace(/rpc error: code = \w+ desc = /g, '').replace(/^error code: -?\d+\s*error message:\s*/i, '').trim().slice(0, 500);
 const parse = (text) => { try { return JSON.parse(text); } catch { return text; } };
 
+// Bitcoin Core writes amounts in BTC and fee rates in BTC per 1,000 vbytes. Small models get the zeros wrong when they convert.
+const RATES = /^(feerate|mempoolminfee|minrelaytxfee|incrementalrelayfee|relayfee|incrementalfee|minfeefilter|estimated_feerate|effective-feerate|paytxfee|chunk_?feerate|blockmintxfee)$/;
+const AMOUNTS = /^(value|amount|fee|total_fee|total_amount|total_unspendable_amount|base|modified|ancestor|descendant|chunk|chunkfee|balance|prevout_spent|new_outputs_ex_coinbase|coinbase|unspendable|genesis_block|bip30|scripts|unclaimed_rewards)$/;
+const plain = (n) => (Math.round(n * 1e8) / 1e8).toFixed(8).replace(/\.?0+$/, '');
+/** The same result with sats beside every BTC amount, and sats per vbyte beside every fee rate. */
+export function withSats(value, key = '') {
+  if (Array.isArray(value)) return value.map((v) => withSats(v, key));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withSats(v, k)]));
+  if (typeof value !== 'number') return value;
+  if (RATES.test(key)) return `${plain(value)} BTC per kvB = ${Math.round(value * 1e8) / 1000} sats per vbyte`;
+  if (AMOUNTS.test(key)) return `${plain(value)} BTC = ${Math.round(value * 1e8).toLocaleString('en-US')} sats`;
+  return value;
+}
+/** What a model reads. The page shows the answer as the node gave it. */
+export const readable = (kind, method, result) => (kind === 'bitcoin' && !/^getblock(stats|template)$/.test(method) ? withSats(result) : result);
+
 /** Calls a method and returns its result. Throws an Error a person can read. The callers check its risk first; on Lightning, LND checks it again. */
 export async function callMethod(id, method, params = []) {
   const node = nodeById(id);
