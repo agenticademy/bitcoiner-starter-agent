@@ -134,6 +134,7 @@ body:has(.foot:not([hidden])) main { --tall: calc(100vh - 144px); padding-bottom
 
 .log { width: 100%; flex: 1 1 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 4px; scrollbar-width: thin; }
 .log:empty { flex: 0 1 0; }
+@media (min-width: 1011px) { .center:has(.log:empty) { height: auto; min-height: max(440px, var(--tall)); } } /* before a chat, a long step pushes the line at the bottom down, not under itself */
 .msg { max-width: 92%; overflow-wrap: anywhere; }
 .msg.me { align-self: flex-end; background: var(--raised); border-radius: 14px 14px 4px 14px; padding: 8px 13px; white-space: pre-wrap; }
 .msg.it { display: grid; gap: 8px; }
