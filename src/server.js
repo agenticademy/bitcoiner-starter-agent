@@ -7,6 +7,7 @@ import path from 'node:path';
 import { GOALS, nextStep, plan } from './advisor.js';
 import { answer, onApprovals, pendingApprovals } from './approvals.js';
 import { buildGraph, runTurn } from './agent/graph.js';
+import { findSecret, secretWarning } from './agent/secrets.js';
 import { prepare, runTool } from './agent/tools.js';
 import { KINDS, NETWORKS, NODES, TUNING } from './catalog.js';
 import { getSecret } from './config.js';
@@ -15,7 +16,7 @@ import { wallet, WalletError } from './lightning.js';
 import { harness, harnessGuide, mcpHandler } from './mcp.js';
 import { deleteLocal, localState, offers, onLocal, stopLocal } from './models/local.js';
 import { PROVIDERS, ModelError, activeModel, connectKey, connectLocal, disconnectModel, explain, listModels, restoreModel } from './models/providers.js';
-import { NodeError, mustFind, snapshot } from './nodes.js';
+import { NodeError, checkUpdates, mustFind, snapshot } from './nodes.js';
 import { ROOT } from './paths.js';
 import { run } from './run.js';
 import { RPC, callMethod, methodOf, riskFor, terminalCommand } from './rpc/index.js';
@@ -67,7 +68,7 @@ const GET = {
 const POST = {
   // The page's own buttons run the same actions as the agent, with the same questions.
   '/api/act': async ({ tool, args, yes }) => {
-    const p = await prepare(tool, args);
+    const p = await prepare(tool, args, { person: true });
     if (p.error) throw new NodeError(p.error);
     if (p.ask && !yes) return { ask: p.ask };
     const r = await runTool(tool, p.args);
@@ -99,6 +100,8 @@ const turns = new Map(); // conversation id → AbortController of the turn in p
 async function chat(req, res, body) {
   const id = String(body.thread || '').slice(0, 64), text = String(body.text || '').slice(0, 8000).trim();
   if (!id || (!text && !body.decisions)) return json(res, 400, { error: 'Write a message.' });
+  const secret = findSecret(text);
+  if (secret) { openSse(res); sse(res, { type: 'secret', text: secretWarning(secret) }); return res.end(); }
   if (!activeModel()) return json(res, 409, { error: 'Connect a model first.' });
   turns.get(id)?.abort();
   const ctl = new AbortController();
@@ -188,6 +191,7 @@ server.on('error', (e) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Bitcoiner Starter Agent is ready:  http://localhost:${PORT}\n  Keep this window open. Press Ctrl+C to close the dashboard; your nodes keep running.\n`);
   restoreModel();
+  if (process.env.BITCOINER_CHECK_UPDATES !== '0') { checkUpdates(); setInterval(checkUpdates, 24 * 3600_000).unref(); }
   if (process.argv.includes('--open')) {
     const url = `http://localhost:${PORT}`;
     if (process.platform === 'darwin') run('open', [url]);

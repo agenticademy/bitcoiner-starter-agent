@@ -32,12 +32,14 @@ export function terminalCommand(node, method, params = []) {
 
 const chainOf = (node) => (node.network === 'mainnet' ? 'main' : node.network);
 export const bitcoinCli = (node, args, opts = {}) => exec(node.id, ['bitcoin-cli', `-chain=${chainOf(node)}`, '-rpcclienttimeout=25', ...args], { user: 'bitcoin', timeout: 30000, ...opts });
-export const lncli = (node, args, opts = {}) => exec(node.id, ['lncli', `--network=${node.network}`, ...args], { timeout: 30000, ...opts });
+// readonly: with LND's own read-only credential, so LND itself refuses to spend, sign or make an address.
+export const lncli = (node, args, { readonly = false, ...opts } = {}) => exec(node.id, ['lncli', `--network=${node.network}`,
+  ...(readonly ? [`--macaroonpath=/root/.lnd/data/chain/bitcoin/${node.network}/readonly.macaroon`] : []), ...args], { timeout: 30000, ...opts });
 
 const cleanError = (text) => text.replace(/^\[lncli\]\s*/gm, '').replace(/rpc error: code = \w+ desc = /g, '').replace(/^error code: -?\d+\s*error message:\s*/i, '').trim().slice(0, 500);
 const parse = (text) => { try { return JSON.parse(text); } catch { return text; } };
 
-/** Calls a method and returns its result. Throws an Error a person can read. */
+/** Calls a method and returns its result. Throws an Error a person can read. The callers check its risk first; on Lightning, LND checks it again. */
 export async function callMethod(id, method, params = []) {
   const node = nodeById(id);
   const args = params.map((p) => (typeof p === 'string' ? p : JSON.stringify(p)));
@@ -46,7 +48,7 @@ export async function callMethod(id, method, params = []) {
     if (!/^[a-z][a-z0-9._-]*$/i.test(method)) throw new Error('That is not a method name.');
     // lncli's own options could point it at another node, or at a file.
     if (node.kind === 'lightning' && args.some((a) => /^--?(rpcserver|lnddir|tlscertpath|no-macaroons|macaroon\w*|network|chain|profile|socksproxy|metadata|insecure)\b/.test(a))) throw new Error('That option is not allowed here.');
-    const r = await (node.kind === 'bitcoin' ? bitcoinCli : lncli)(node, [method, ...args]);
+    const r = node.kind === 'bitcoin' ? await bitcoinCli(node, [method, ...args]) : await lncli(node, [method, ...args], { readonly: riskOf('lightning', method) !== 'change' });
     if (r.code !== 0) throw new Error(cleanError(r.err || r.out) || `${method} failed`);
     return parse(r.out);
   }

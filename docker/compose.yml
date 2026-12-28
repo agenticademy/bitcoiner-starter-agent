@@ -5,33 +5,36 @@
 # The dashboard runs these same commands for you and writes your choices (mode, ports, cache) to
 # data/nodes.env. Everything listens on 127.0.0.1 only. Data lives in named Docker volumes, never in
 # a shared folder: databases in a shared exFAT folder can get corrupted.
+#
+# Versions: always the newest official releases. Do not edit them by hand: npm run update-nodes does it.
 name: bitcoiner
 
 x-bitcoin: &bitcoin
-  image: bitcoin/bitcoin:32.1@sha256:4c7b3041e3be2f48ed8422d235067d583f5bc37d157682932a29fa4f437dfec8
+  image: ${BITCOIN_IMAGE:-bitcoin/bitcoin:32.1@sha256:4c7b3041e3be2f48ed8422d235067d583f5bc37d157682932a29fa4f437dfec8}
   restart: unless-stopped
   stop_grace_period: 10m # bitcoind writes its cache to disk before it stops
   logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
 x-lnd: &lnd
-  image: lightninglabs/lnd:v0.22.0-beta@sha256:eb31adb18f542bf595e0b6bb8b21c7542efe97ea1b23aea8dc29f16bb8743628
+  image: ${LND_IMAGE:-lightninglabs/lnd:v0.22.0-beta@sha256:eb31adb18f542bf595e0b6bb8b21c7542efe97ea1b23aea8dc29f16bb8743628}
   restart: unless-stopped
   stop_grace_period: 2m
   logging: *logging
 
 x-ord: &ord
-  build: ./ord
-  image: bitcoiner/ord:0.29.2
+  build: { context: ./ord, args: { ORD_VERSION: "${ORD_VERSION:-0.29.2}" } }
+  image: bitcoiner/ord:${ORD_VERSION:-0.29.2}
   restart: unless-stopped
   stop_grace_period: 5m
   logging: *logging
 
 services:
   # ------------------------------------------------------------------ Bitcoin Core
+  # The mainnet node has no wallet at all, so it holds no keys and can sign nothing.
   btc-mainnet:
     <<: *bitcoin
     command: >-
-      -chain=main -server=1 -printtoconsole=1 -rpccookieperms=all
+      -chain=main -disablewallet=1 -server=1 -printtoconsole=1 -rpccookieperms=all
       -rpcbind=0.0.0.0 -rpcallowip=0.0.0.0/0 -rpcport=8332
       -zmqpubrawblock=tcp://0.0.0.0:28332 -zmqpubrawtx=tcp://0.0.0.0:28333
       ${BTC_MAINNET_ARGS:--prune=10000}
@@ -145,7 +148,7 @@ services:
 
   # ------------------------------------------------------------------ Nostr relay
   nostr-relay:
-    image: dockurr/strfry:1.1.3@sha256:599ab3500dbfbe6cb78c668e1892cd9802c192d066df4660e8e3175034a8344d
+    image: ${STRFRY_IMAGE:-dockurr/strfry:1.1.4@sha256:eb1704d15b1701fa5cd5cafd1496a561eab72349a13579ba9399911213a8415d}
     restart: unless-stopped
     logging: *logging
     volumes: ["nostr-relay:/app/strfry-db", "./strfry/strfry.conf:/etc/strfry.conf:ro"]

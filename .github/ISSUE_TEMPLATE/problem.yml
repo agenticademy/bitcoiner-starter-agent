@@ -1,0 +1,17 @@
+name: Something does not work
+description: Tell us where you got stuck
+body:
+  - type: markdown
+    attributes: { value: '**Never paste seed words, private keys, macaroons or API keys.** For a security problem, use the Security tab.' }
+  - type: textarea
+    attributes: { label: What happened, description: What you did, what you expected and what you saw instead }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Your computer, placeholder: 'macOS 27, Apple M4, 16 GB of memory' }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: Which node, multiple: true, options: [None yet, Bitcoin, Lightning, ord, Nostr relay] }
+  - type: dropdown
+    attributes: { label: Which network, options: [Practice (regtest), Signet, Testnet4, Mainnet, Not about a node] }
+  - type: textarea
+    attributes: { label: The end of the log, description: 'From the ⋯ menu of the node, Read its log. Or the terminal window of the dashboard', render: text }

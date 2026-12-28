@@ -55,12 +55,12 @@ async function say(words) {
   if (!words) return;
   text.value = ''; grow();
   $('#chips').replaceChildren(); $('#asks').querySelectorAll('.own').forEach((n) => n.remove());
-  add(el('div.msg.me', words));
+  const mine = add(el('div.msg.me', words));
   if (!status?.model.active) { needsModel(); return; }
-  await turn({ text: words });
+  await turn({ text: words }, mine);
 }
 
-async function turn(body) {
+async function turn(body, mine) {
   const ctl = sending = new AbortController(), steps = new Map();
   let bubble = null, raw = '', paused = false;
   $('#send').textContent = 'Stop'; $('#send').classList.remove('primary');
@@ -74,6 +74,7 @@ async function turn(body) {
     approval: (e) => { paused = true; askHere(e.asks); },
     answer: (e) => { bubble ||= add(el('div.msg.it')); bubble.replaceChildren(...markdown(e.text)); atEnd(); },
     error: (e) => add(el('div.msg.bad', e.text)),
+    secret: (e) => { mine?.replaceChildren('[A secret, removed]'); add(el('div.msg.bad', e.text)); },
   };
   try {
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': 'page' }, body: JSON.stringify({ thread, ...body }), signal: ctl.signal });

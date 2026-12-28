@@ -1,0 +1,33 @@
+# Every day: is there a new official release of a node program? If so, point docker/compose.yml at it,
+# run all the nodes with it, and save the change only when everything still works.
+name: Node versions
+on:
+  schedule: [{ cron: '17 6 * * *' }]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: node-versions
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: lts/*, cache: npm }
+      - run: npm ci --no-fund --no-audit
+      - id: find
+        # Exit code 2: a source did not answer. The others are still updated, and the last step fails.
+        run: node tools/update-nodes.js || { code=$?; [ $code = 2 ] && echo "missing=1" >> "$GITHUB_OUTPUT" || exit $code; }
+      - if: steps.find.outputs.changes
+        run: node tools/smoke.js --catalog && npm test
+      - if: steps.find.outputs.changes
+        env: { CHANGES: '${{ steps.find.outputs.changes }}' }
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docker/compose.yml src/rpc
+          git commit -m "Update nodes: $CHANGES"
+          git push
+      - if: steps.find.outputs.missing
+        run: echo 'A source of versions did not answer. See the find step.'; exit 1

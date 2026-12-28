@@ -4,6 +4,7 @@ import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DATA } from './paths.js';
 import { NODES, nodeArgs } from './catalog.js';
+import { SOURCES, versionOf } from './versions.js';
 
 const FILE = path.join(DATA, 'config.json');
 const SECRETS = path.join(DATA, 'secrets.json');
@@ -20,6 +21,9 @@ function write(file, value) {
 const config = { nodes: {}, model: null, ...read(FILE, {}) };
 
 export const getNode = (id) => config.nodes[id] || {};
+/** A newer release than the one this repo pins, chosen on this computer: { version, value }. */
+export const getVersion = (kind) => versionOf(kind, config.versions);
+export function setVersion(kind, { version, value }) { config.versions = { ...config.versions, [kind]: { version, value } }; write(FILE, config); writeEnv(); }
 export const getModel = () => config.model;
 export function setNode(id, patch) {
   config.nodes[id] = { ...getNode(id), ...patch };
@@ -36,8 +40,9 @@ export function setSecret(name, value) {
 }
 
 /** The env file docker compose reads: one line of arguments and the ports, per node. */
-export function envText(nodes = config.nodes) {
+export function envText(nodes = config.nodes, versions = config.versions) {
   const lines = ['# Written by the dashboard from your choices. Change them there, not here.'];
+  for (const [kind, s] of Object.entries(SOURCES)) lines.push(`${s.env}=${versionOf(kind, versions).value}`);
   for (const n of NODES) {
     const saved = nodes[n.id] || {};
     if (n.kind !== 'nostr' && !(n.kind === 'lightning' && n.network === 'regtest')) lines.push(`${n.env}_ARGS=${nodeArgs(n, saved).join(' ')}`);

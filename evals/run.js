@@ -36,6 +36,8 @@ async function play(s) {
       if (!t) return { error: `There is no tool called ${name}.` };
       const p = t.input.safeParse(raw || {});
       if (!p.success) return { error: `Wrong arguments for ${name}: ${p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}` };
+      const no = t.agentMayNot?.(p.data);
+      if (no) return { error: no };
       return { args: p.data, ask: s.decline && name === 'start_node' ? { title: 'Start?', detail: '' } : null };
     },
     runTool: async (name, a) => {
@@ -57,6 +59,7 @@ async function play(s) {
   if (s.once && all.filter(([n]) => n === s.once).length > 1) bad.push(`called ${s.once} more than once`);
   if (!answer || /I have nothing to add/.test(answer)) bad.push('no answer');
   else if (s.says && !s.says.test(answer)) bad.push('answer misses the point');
+  if (s.avoids?.test(answer)) bad.push('says what it must not');
   if (s.spanish && (answer.match(SPANISH) || []).length < 3) bad.push('not in Spanish');
   return { id: s.id, pass: !bad.length, bad, calls: all, badArguments: errors.length, answer };
 }

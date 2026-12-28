@@ -131,6 +131,8 @@ export function nextStep(snap) {
   if (practice.state === 'ok' && practice.blocks === 0) return { id: 'mine', level: 'todo', title: 'Mine your first blocks', text: 'Your practice network is empty. On it, you make the blocks.', action: { label: 'Mine 101 blocks', do: 'mine_practice_blocks', args: { count: 101 } } };
   const starting = on.filter((n) => n.state === 'starting' || n.state === 'stopping'), syncing = on.filter((n) => n.state === 'syncing');
   if (starting.length) return { id: 'wait', level: 'busy', title: `${starting[0].label} is ${starting[0].state === 'stopping' ? 'stopping' : 'starting'}`, text: starting[0].note };
+  const update = snap.updates?.find((u) => nodes.some((n) => n.kind === u.kind && (n.hasData || n.state !== 'off')));
+  if (update) return { id: `update-${update.kind}-${update.to}`, level: 'todo', title: `${update.software} ${update.to} is out`, text: `You run ${update.from}. New releases often fix security problems, so update soon.`, action: { label: `Update ${update.software}`, do: 'update_software', args: { kind: update.kind } }, docs: update.notes, docsLabel: 'What is new' };
   if (syncing.length) {
     const s = syncing.sort((a, b) => (b.sizeGB || 0) - (a.sizeGB || 0))[0];
     return { id: 'syncing', level: 'busy', title: `${s.label} is syncing`, text: `${s.progress !== null ? `${(s.progress * 100).toFixed(1)}% done` : 'Following the chain'}${s.etaSeconds ? `, about ${duration(s.etaSeconds)} left at this speed` : ''}. You can keep using your computer, but keep it awake.` };
@@ -169,6 +171,7 @@ export function brief(snap, { all = false } = {}) {
     ...s.drives.filter((v) => v.external).map((v) => `Other drive: ${v.mount}, ${Math.round(v.free / 1e9)} GB free of ${Math.round(v.total / 1e9)} GB, ${v.fs}.`),
     'Nodes:', ...on.map((n) => `- ${nodeLine(n)}`),
     off.length ? `- never started: ${off.join(', ')}` : '',
+    snap.updates?.length ? `New official releases: ${snap.updates.map((u) => `${u.software} ${u.to} (this computer runs ${u.from}; update_software kind ${u.kind})`).join('; ')}.` : '',
     `Next step the dashboard suggests: ${nextStep(snap).title}.`,
   ].filter(Boolean).join('\n');
 }

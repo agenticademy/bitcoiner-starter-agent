@@ -50,10 +50,10 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 | | Software | Networks |
 |---|---|---|
-| Bitcoin | Bitcoin Core 32.1 | mainnet, testnet4, signet, regtest |
-| Lightning | LND 0.22.0 | mainnet, testnet4, signet, regtest |
-| ord (inscriptions and runes) | ord 0.29.2 | mainnet, testnet4, signet, regtest |
-| Nostr relay | strfry 1.1.3 | one relay, for this computer |
+| Bitcoin | Bitcoin Core | mainnet, testnet4, signet, regtest |
+| Lightning | LND | mainnet, testnet4, signet, regtest |
+| ord (inscriptions and runes) | ord | mainnet, testnet4, signet, regtest |
+| Nostr relay | strfry | one relay, for this computer |
 
 **Networks.** Mainnet is real money. Testnet4 and signet are public test networks with free coins. Regtest is a private practice network that lives only on your computer.
 
@@ -61,14 +61,26 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 **ord** has no ready-made Docker image, so the first start builds it from its source code. That takes from 5 to 20 minutes.
 
+**Versions.** This repo always points to the newest official release of each program. Every day a [GitHub Action](.github/workflows/node-versions.yml) looks for new ones, runs all the nodes with them on the practice network, and saves the change only if everything works. Release candidates never count. Your dashboard looks once a day too, and offers an **Update** button when a program you use has a new release: it never updates a node with data without your yes. To turn that check off, start with `BITCOINER_CHECK_UPDATES=0`.
+
+Images are pinned by their digest, so nobody can swap one behind a version number. LND's image is made by Lightning Labs. Bitcoin Core and strfry publish no image with version numbers, so those two come from well-known community builds ([bitcoin/bitcoin](https://hub.docker.com/r/bitcoin/bitcoin), [dockurr/strfry](https://hub.docker.com/r/dockurr/strfry)), and only for versions the projects themselves released.
+
 ## What the agent can and cannot do
 
-It has 13 fixed actions: check the setup, recommend nodes, start, stop, restart and change nodes, read logs, look up and call RPC methods, mine practice blocks, help with Docker, and delete a node's data. It has no shell.
+It has 14 fixed actions: check the setup, recommend nodes, start, stop, restart, change and update nodes, read logs, look up and call RPC methods, mine practice blocks, help with Docker, and delete a node's data. It has no shell.
 
-- **It asks first** before it starts a mainnet node for the first time, stops or changes one, deletes data, starts something that does not fit, or calls a method that changes a node.
-- **It can never** send coins, pay, open or close channels, create or unlock a wallet, or read a key, seed or password. The code refuses those methods, whatever the model says. You do them with the buttons on the Lightning card or in your own terminal.
+- **It asks first** before it starts a mainnet node for the first time, stops or changes one, deletes data, updates a program, starts something that does not fit, or calls a method that changes a node.
+- **It can never** send coins, pay, open or close channels, create or unlock a wallet, or read a key, seed or password. You do that with the buttons on the Lightning card or in your own terminal.
 
-It knows every method of each node: 157 of Bitcoin Core and 92 of LND, taken from the programs themselves, plus those of ord and the relay. Press **⋯** and then **Methods** on a card to browse them.
+These locks do not depend on the model behaving well:
+
+1. **A fixed list.** Every method is marked as read, change or yours. What is not on the list is yours, so a new release cannot open a door.
+2. **LND checks again.** The agent talks to Lightning with LND's own read-only credential. LND itself refuses it a payment, a signature or a new address.
+3. **No keys in mainnet Bitcoin.** That node runs with its wallet off, so it holds nothing to steal. To use its wallet, remove `-disablewallet=1` in `docker/compose.yml`.
+4. **No way to the mainnet wallet.** The agent cannot delete the Lightning mainnet node, not even with your yes, and does not write commands that move real money.
+5. **Secrets stop at the door.** If you paste seed words or a private key in the chat, the dashboard stops the message before any model sees it. It also hides them in what the nodes answer. It knows English seed words, private keys (WIF, xprv), Nostr keys and LND credentials.
+
+It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Press **⋯** and then **Methods** on a card to browse them.
 
 ## Real money
 
@@ -121,9 +133,15 @@ evals/      the test a model must pass
 The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph with three steps: `think`, `approve` and `act`. Code, not the model, decides what needs your approval, and the graph pauses until you answer.
 
 ```sh
+npm run update-nodes                           # point compose.yml at the newest releases
+npm run smoke                                  # run every node for real on the practice network
 npm test                                       # the tests, no Docker needed
 npm run eval -- http://127.0.0.1:1234/v1 name  # test a model behind any OpenAI-compatible server
 ```
+
+## Help build it
+
+This is a community project. Try it, tell us where you got stuck, or pick something from [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## License
 

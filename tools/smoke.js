@@ -1,0 +1,55 @@
+// Runs every kind of node for real on the practice network and checks that they work together.
+// The daily version check runs it before it accepts a new release. Needs Docker and about 10 minutes
+// when ord has to be built. It uses the same containers as the dashboard, so close the dashboard first.
+import { spawnSync } from 'node:child_process';
+import { runTool } from '../src/agent/tools.js';
+import { containerName, docker } from '../src/docker.js';
+import { minePractice, snapshot, startNode } from '../src/nodes.js';
+import { callMethod, lncli } from '../src/rpc/index.js';
+import { nodeById } from '../src/catalog.js';
+
+const IDS = ['btc-regtest', 'lnd-regtest', 'ord-regtest', 'nostr-relay'];
+const until = async (what, ok, minutes) => {
+  const end = Date.now() + minutes * 60000;
+  for (;;) {
+    const s = await snapshot(0), bad = s.nodes.find((n) => IDS.includes(n.id) && n.state === 'error');
+    if (bad) throw new Error(`${bad.id}: ${bad.note}`);
+    if (ok(s)) { console.log(`ok   ${what}`); return s; }
+    if (Date.now() > end) throw new Error(`${what}: not after ${minutes} minutes. ${s.nodes.filter((n) => IDS.includes(n.id)).map((n) => `${n.id} ${n.state} ${n.note}`).join('; ')}`);
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+};
+const check = (what, good, detail = '') => { if (!good) throw new Error(`${what} ${detail}`); console.log(`ok   ${what}`); };
+const state = (s, id) => s.nodes.find((n) => n.id === id);
+
+try {
+  for (const id of ['lnd-regtest', 'ord-regtest', 'nostr-relay']) {
+    await startNode(id);
+    await until(`${id} is up`, (s) => state(s, id).container === 'running' && state(s, id).state !== 'starting', id === 'ord-regtest' ? 60 : 10);
+  }
+  const { height } = await minePractice(1, true);
+  const s = await until(`everyone reached block ${height}`, (x) => state(x, 'lnd-regtest').height >= height && state(x, 'ord-regtest').height >= height && IDS.every((id) => state(x, id).state === 'ok'), 5);
+  for (const id of IDS) console.log(`     ${id}: ${state(s, id).version}`);
+  check('Bitcoin Core answers a method', (await callMethod('btc-regtest', 'getblockhash', ['1'])).length === 64);
+  check('the relay answers', Number.isInteger(await callMethod('nostr-relay', 'count', ['{}'])));
+  // The locks on money and keys must hold on the new release too.
+  const tool = await runTool('call_method', { node: 'lnd-regtest', method: 'sendcoins', params: [] });
+  check('the agent is refused a payment', /^REFUSED/.test(tool.text), tool.text);
+  for (const args of [['newaddress', 'p2wkh'], ['sendcoins', '--force', '--addr=bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202', '--amt=20000'], ['bakemacaroon', 'info:read']]) {
+    const r = await lncli(nodeById('lnd-regtest'), args, { readonly: true });
+    check(`LND itself refuses ${args[0]} with the agent's credential`, r.code !== 0 && /permission denied/i.test(r.err + r.out), r.err + r.out);
+  }
+  // Mainnet Bitcoin must start without a wallet. No network: it only has to answer.
+  await docker(['rm', '-f', 'bitcoiner-smoke-main']);
+  const image = (await docker(['inspect', '-f', '{{.Config.Image}}', containerName('btc-regtest')])).out;
+  const up = await docker(['run', '-d', '--name', 'bitcoiner-smoke-main', '--network', 'none', image, '-chain=main', '-disablewallet=1', '-server=1', '-prune=1000'], { timeout: 60000 });
+  check('mainnet Bitcoin starts with its wallet off', up.code === 0, up.err);
+  let r;
+  for (let i = 0; i < 40; i++) { r = await docker(['exec', '-u', 'bitcoin', 'bitcoiner-smoke-main', 'bitcoin-cli', '-chain=main', 'getblockcount']); if (r.code === 0) break; await new Promise((ok) => setTimeout(ok, 1500)); }
+  check('it answers', r.code === 0, r.err);
+  r = await docker(['exec', '-u', 'bitcoin', 'bitcoiner-smoke-main', 'bitcoin-cli', '-chain=main', 'createwallet', 'x']);
+  check('it cannot make a wallet', r.code !== 0 && /not found/i.test(r.err + r.out), r.err + r.out);
+  if (process.argv.includes('--catalog')) { const c = spawnSync(process.execPath, ['tools/build-rpc-catalog.js'], { stdio: 'inherit' }); check('the method list matches the new versions', c.status === 0); }
+  console.log('\nAll good.');
+} catch (e) { console.error(`FAIL ${e.message}`); process.exitCode = 1; }
+finally { await docker(['rm', '-f', 'bitcoiner-smoke-main']); }

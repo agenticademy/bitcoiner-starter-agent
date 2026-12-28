@@ -1,6 +1,7 @@
 // The state of every node, and what can be done with them: start, stop, restart, change, delete.
 import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, TUNING, hasMode, modeSizeGB, nodeById } from './catalog.js';
-import { getNode, setNode } from './config.js';
+import { getNode, getVersion, setNode, setVersion } from './config.js';
+import { SOURCES, findLatest, newer } from './versions.js';
 import { containers, dockerState, innerDisk, jobs, logs, removeData, startJob, stop, up, volumes } from './docker.js';
 import { exec } from './docker.js';
 import { bitcoinCli, lncli, relayInfo } from './rpc/index.js';
@@ -61,10 +62,10 @@ async function readLightning(node, all) {
   if (!wallet) return { state: 'starting', note: 'LND is starting.' };
   if (wallet === 'NON_EXISTING') return { state: 'wallet', wallet, note: 'It needs a wallet, and only you can create it: you choose the password and write down the 24 words.' };
   if (wallet === 'LOCKED') return { state: 'wallet', wallet, note: 'Its wallet is locked. Unlock it with your password.' };
-  const info = await lncli(node, ['getinfo'], { timeout: 12000 });
+  const info = await lncli(node, ['getinfo'], { timeout: 12000, readonly: true });
   if (info.code !== 0) return { state: 'starting', wallet, note: 'LND is opening its wallet.' };
   const i = JSON.parse(info.out);
-  const [bal, ch] = await Promise.all([['walletbalance'], ['channelbalance']].map(async (a) => json(await lncli(node, a))));
+  const [bal, ch] = await Promise.all([['walletbalance'], ['channelbalance']].map(async (a) => json(await lncli(node, a, { readonly: true }))));
   const own = all[node.needs];
   const nodeHeight = modeOf(node) === 'own-node' && own?.blocks !== undefined ? own.blocks : null;
   const regtest = node.network === 'regtest';
@@ -93,7 +94,7 @@ async function readOrd(node, all) {
     note: s.unrecoverably_reorged ? 'ord stopped after a deep chain reorganization. Its index must be rebuilt: delete its data and start it again.' : lag === null ? `Its Bitcoin node, ${node.needs}, is not answering.` : '',
     height, nodeHeight, behind: lag, progress: nodeHeight ? Math.min(height / nodeHeight, 1) : null, etaSeconds: lag > 2 ? eta(node.id, height / nodeHeight) : null,
     inscriptions: s.inscriptions, cursed: s.cursed_inscriptions, runes: s.runes, uptime: s.uptime?.secs,
-    indexes: { inscriptions: s.inscription_index, runes: s.rune_index, addresses: s.address_index, sats: s.sat_index }, version: 'ord 0.29.2',
+    indexes: { inscriptions: s.inscription_index, runes: s.rune_index, addresses: s.address_index, sats: s.sat_index }, version: `ord ${getVersion('ord').version}`,
   };
 }
 
@@ -181,7 +182,7 @@ async function collect() {
   }
   const up1 = NODES.find((n) => cons[n.id]?.state === 'running');
   const space = await nodeSpace(dock, up1 ? await innerDisk(up1.id) : null, sys);
-  return { at: Date.now(), system: sys, docker: dock, space, nodes: NODES.map((n) => read[n.id]) };
+  return { at: Date.now(), system: sys, docker: dock, space, nodes: NODES.map((n) => read[n.id]), updates: updates() };
 }
 const jobNote = (j) => (j.line && /pull|download|extract/i.test(j.line) ? 'Downloading its software.' : /build|compil|#\d+/i.test(j.line) ? 'Building its software. The first time takes a while.' : j.action === 'stop' ? 'Saving its data before it stops.' : j.action === 'delete' ? 'Deleting its data.' : 'Starting.');
 
@@ -276,6 +277,13 @@ export async function startNode(id, wantedMode) {
   const plan = await checkStart(id, wantedMode);
   const notes = [], ids = plan.list.map((x) => x.node.id);
   idle(ids);
+  // A program with no data here yet starts on the newest release. One with data waits for a yes.
+  const { nodes } = await snapshot();
+  for (const kind of new Set(plan.list.map((x) => x.node.kind))) {
+    if (nodes.some((n) => n.kind === kind && n.hasData) || !updates().some((u) => u.kind === kind)) continue;
+    setVersion(kind, latest[kind]);
+    notes.push(`It uses ${KINDS[kind].software} ${latest[kind].version}, the newest official release.`);
+  }
   for (const { node, mode } of plan.list) {
     setNode(node.id, { mode, started: true });
     notes.push(...await settlePorts(node));
@@ -312,6 +320,31 @@ export async function deleteNodeData(id) {
   });
   forget();
   return { deleting: id };
+}
+
+// ---------------------------------------------------------------- new releases
+
+const latest = {}; // kind → { version, value, notes }
+/** Asks the official sources for new releases. Never fails: without internet nothing changes. */
+export async function checkUpdates(find = findLatest) {
+  await Promise.all(Object.keys(SOURCES).map(async (kind) => { try { latest[kind] = await find(kind); } catch (e) { console.error(`new version of ${KINDS[kind].software}: ${e.message}`); } }));
+  forget();
+  return updates();
+}
+/** Releases newer than what this computer runs: [{ kind, software, from, to, notes }] */
+export const updates = () => Object.keys(SOURCES).filter((k) => latest[k] && newer(latest[k].version, getVersion(k).version))
+  .map((kind) => ({ kind, software: KINDS[kind].software, from: getVersion(kind).version, to: latest[kind].version, notes: latest[kind].notes }));
+
+/** Moves a program to its newest release and restarts its running nodes. Returns what it did. */
+export async function updateSoftware(kind) {
+  const u = updates().find((x) => x.kind === kind);
+  if (!u) return { unchanged: true, version: getVersion(kind).version };
+  const ids = (await snapshot()).nodes.filter((n) => n.kind === kind && n.container === 'running').map((n) => n.id);
+  idle(ids);
+  setVersion(kind, latest[kind]);
+  if (ids.length) startJob(ids, 'restart', (line) => up(ids, line).finally(forget));
+  forget();
+  return { ...u, restarting: ids };
 }
 
 /** Changes a mode, port or setting. A running node restarts to use it. */

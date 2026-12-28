@@ -126,7 +126,7 @@ function drawNext() {
     el('h3', n.title), n.text && el('p', n.text), n.steps && el('ol', n.steps.map((s) => el('li', s))), n.command && command(n.command),
     (n.button || n.action || n.ask) && el('div.actions',
       n.button && el('a.button.primary', { href: n.button.url, target: '_blank', rel: 'noopener' }, n.button.label),
-      n.docs && n.docs !== n.button?.url && el('a.button', { href: n.docs, target: '_blank', rel: 'noopener' }, 'Official guide'),
+      n.docs && n.docs !== n.button?.url && el('a.button', { href: n.docs, target: '_blank', rel: 'noopener' }, n.docsLabel || 'Official guide'),
       n.action && el('button.primary', { onclick: (e) => action(n.action.do, n.action.args || {}, e.currentTarget) }, n.action.label),
       n.ask && el('button', { onclick: () => (/what (else )?can this computer run/i.test(n.ask) && !status.model.active ? planDialog() : talkingAbout(n.ask)) }, /run\?/.test(n.ask) ? 'See what fits' : 'Ask the agent')),
   ].filter(Boolean));
