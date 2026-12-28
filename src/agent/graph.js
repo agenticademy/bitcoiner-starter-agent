@@ -3,10 +3,13 @@
 //   think ──(no tool calls)──▶ end
 //     ▲  └──(tool calls)──▶ approve ──▶ act ──┐
 //     └────────────────────────────────────────┘
+//                                        └──(a transaction was built)──▶ tell ──▶ end
 //
 // think    the model reads the conversation and either answers or picks tools
 // approve  code checks each call; when one needs the user's yes, the graph pauses with interrupt()
 // act      runs the approved calls and hands their results back to the model
+//
+// tell     writes the answer about a new transaction from the transaction itself, with no model
 //
 // One more check, in code: small models sometimes say "I started it" without calling anything. Such
 // an answer goes back to think once, with a note that nothing has happened.
@@ -17,7 +20,7 @@ import * as z from 'zod';
 import { brief } from '../advisor.js';
 import { snapshot } from '../nodes.js';
 import { SYSTEM, withSetup, withoutSetup } from './prompt.js';
-import { TOOLS, hintsFor, prepare, runTool, toolByName } from './tools.js';
+import { TOOLS, amountsIn, hintsFor, prepare, runTool, toolByName } from './tools.js';
 
 // LangChain sends conversations to LangSmith when these are set in the terminal. Never from here.
 for (const k of ['LANGSMITH_TRACING', 'LANGSMITH_TRACING_V2', 'LANGCHAIN_TRACING', 'LANGCHAIN_TRACING_V2']) delete process.env[k];
@@ -59,6 +62,27 @@ const refusedIn = (messages) => {
 };
 /** All that the user wrote, so that code can tell an address of theirs from one the model came up with. */
 const saidBy = (messages) => messages.filter(isUser).map((m) => withoutSetup(textOf(m))).join('\n');
+/** What tools wrote for the user themselves: { en, es }. */
+const saidByTools = (messages) => messages.filter((m) => m.getType() === 'tool' && m.artifact?.say).map((m) => m.artifact.say);
+const lastCalls = (messages) => messages.slice(messages.findLastIndex((m) => m.getType() === 'ai') + 1);
+const inSpanish = (text) => (text.match(/\b(el|la|los|las|un|una|de|desde|para|con|que|quiero|mi|en)\b/gi) || []).length >= 2;
+/**
+ * Later talk about a transaction: an amount that is not in it, and that nobody else gave, is taken out, and the
+ * real ones are added. Returns the corrected answer, or null when it is fine.
+ */
+export function wrongAmounts(messages) {
+  const built = saidByTools(messages), answer = textOf(messages.at(-1));
+  if (!built.length || messages.at(-1).getType() !== 'ai' || messages.at(-1).tool_calls?.length) return null;
+  const from = messages.findLastIndex(isUser), now = messages.filter((m, i) => m.getType() === 'tool' && (i > from || m.artifact?.say)).map(textOf);
+  // A bare 1 in what a tool wrote ("1 coin") is not 1 BTC.
+  const known = new Set([...amountsIn(saidBy(messages)), ...amountsIn([...built.map((s) => s.en), ...now].join('\n')).filter((a) => !a.guess)].map((a) => a.sats));
+  const wrong = amountsIn(answer).filter((a) => a.unit && !a.rate && !known.has(a.sats));
+  if (!wrong.length) return null;
+  const es = inSpanish(saidBy(messages.slice(messages.findLastIndex(isUser)))), see = es ? '[ver la tarjeta]' : '[see the card]';
+  let fixed = answer;
+  for (const w of wrong) fixed = fixed.replaceAll(w.text, see);
+  return `${fixed}\n\n**${es ? 'Nota del panel: los montos exactos de tu última transacción' : 'Note from the dashboard: the exact amounts of your last transaction'}**\n\n${built.at(-1)[es ? 'es' : 'en'].split('\n').filter((l) => l.startsWith('- ')).join('\n')}`;
+}
 const keyOf = (c) => `${c.name} ${JSON.stringify(c.args || {})}`;
 
 /** What the model sees: recent messages only, one setup block (the newest), and old tool results cut short. */
@@ -128,7 +152,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
       }
       if (result.ok && !done.has(keyOf(c))) worked(c);
       say(result.ok ? 'done' : 'failed', result.text);
-      out.push(new ToolMessage({ content: result.text, tool_call_id: c.id, name: c.name, status: result.ok ? 'success' : 'error' }));
+      out.push(new ToolMessage({ content: result.text, tool_call_id: c.id, name: c.name, status: result.ok ? 'success' : 'error', ...(result.say ? { artifact: { say: result.say } } : {}) }));
     }
     return { messages: out };
   }
@@ -139,9 +163,12 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
     // First it gets a chance to do it. If it insists, the person is told that nothing happened.
     .addNode('admit', async (s) => { const last = s.messages.at(-1); return { messages: [new AIMessage({ id: last.id, content: textOf(last) + NOTHING_DONE })] }; })
     .addNode('correct', async () => ({ messages: [new HumanMessage({ content: CORRECTION, name: 'dashboard' })], corrected: true }))
-    .addConditionalEdges('think', (s) => (s.messages.at(-1).tool_calls?.length ? 'approve' : !claimsTooMuch(s.messages) ? END : s.corrected ? 'admit' : 'correct'), ['approve', 'correct', 'admit', END])
-    .addEdge('correct', 'think').addEdge('admit', END)
-    .addEdge('approve', 'act').addEdge('act', 'think')
+    // An answer about a new transaction comes from the transaction, never from the model.
+    .addNode('tell', async (s) => { const es = inSpanish(withoutSetup(textOf(s.messages[s.messages.findLastIndex(isUser)]))); return { messages: [new AIMessage(saidByTools(lastCalls(s.messages)).map((t) => t[es ? 'es' : 'en']).join('\n\n'))] }; })
+    .addNode('amounts', async (s) => { const last = s.messages.at(-1); return { messages: [new AIMessage({ id: last.id, content: wrongAmounts(s.messages) })] }; })
+    .addConditionalEdges('think', (s) => (s.messages.at(-1).tool_calls?.length ? 'approve' : wrongAmounts(s.messages) ? 'amounts' : !claimsTooMuch(s.messages) ? END : s.corrected ? 'admit' : 'correct'), ['approve', 'amounts', 'correct', 'admit', END])
+    .addEdge('correct', 'think').addEdge('admit', END).addEdge('tell', END).addEdge('amounts', END)
+    .addEdge('approve', 'act').addConditionalEdges('act', (s) => (saidByTools(lastCalls(s.messages)).length ? 'tell' : 'think'), ['tell', 'think'])
     .compile({ checkpointer });
 }
 
@@ -164,20 +191,22 @@ export async function runTurn(graph, threadId, { text, decisions, setup, framed 
     }
     input = { messages: [new HumanMessage(withSetup((setup ?? brief(await snapshot())) + hintsFor(text), text))], rounds: 0, decisions: {}, corrected: false };
   }
+  // Once there is a transaction, words are shown only after their amounts are checked.
+  const checked = saidByTools((await graph.getState(config)).values?.messages || []).length > 0;
   let answer = '';
   for await (const [mode, part] of await graph.stream(input, { ...config, streamMode: ['updates', 'messages', 'custom'] })) {
     if (mode === 'custom') emit(part);
     else if (mode === 'messages') {
       const [chunk, meta] = part;
       const t = meta.langgraph_node === 'think' && chunk.getType() === 'ai' ? textOf(chunk) : '';
-      if (t) emit({ type: 'token', text: t });
+      if (t && !checked) emit({ type: 'token', text: t });
     } else {
       if (part.__interrupt__) { emit({ type: 'approval', asks: part.__interrupt__[0].value.asks }); return { paused: true }; }
       const name = Object.keys(part)[0];
       emit({ type: 'step', node: name });
       if (name === 'correct') { answer = ''; emit({ type: 'retract' }); }
-      if (name === 'admit') answer = textOf(part.admit.messages[0]).trim();
-      if (name === 'think') { const m = part.think.messages[0]; if (!m.tool_calls?.length) answer = textOf(m).trim(); else emit({ type: 'calling' }); }
+      if (['admit', 'tell', 'amounts'].includes(name)) answer = textOf(part[name].messages[0]).trim();
+      if (name === 'think') { const m = part.think.messages[0]; if (!m.tool_calls?.length) answer = textOf(m).trim(); else emit({ type: m.tool_calls.some((c) => c.name === 'build_transaction') ? 'retract' : 'calling' }); }
     }
   }
   emit({ type: 'answer', text: answer || 'I have nothing to add. Ask me again in other words if that did not help.' });

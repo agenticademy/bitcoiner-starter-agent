@@ -6,7 +6,7 @@ import './helpers.js';
 const { NODES, nodeArgs, modeSizeGB, nodeById } = await import('../src/catalog.js');
 const { envText } = await import('../src/config.js');
 const { riskOf } = await import('../src/rpc/risk.js');
-const { RPC, searchMethods, terminalCommand } = await import('../src/rpc/index.js');
+const { RPC, searchMethods, terminalCommand, readable } = await import('../src/rpc/index.js');
 const { changeNode, explainFailure, walletWait } = await import('../src/nodes.js');
 const compose = readFileSync(new URL('../docker/compose.yml', import.meta.url), 'utf8');
 
@@ -62,4 +62,19 @@ test('only a mainnet Lightning node ever asks for a wallet and its 24 words', ()
   assert.match(walletWait(nodeById('lnd-mainnet'), 'LOCKED').note, /password/);
   assert.equal(walletWait(nodeById('lnd-regtest'), 'RPC_ACTIVE'), null);
   assert.equal(walletWait(nodeById('lnd-mainnet'), 'LOCKED', true).state, 'attention');
+});
+
+test('a model gets amounts in sats and fee rates in sats per vbyte, and never converts them', () => {
+  const r = (m, v) => readable('bitcoin', m, v);
+  assert.equal(r('estimatesmartfee', { feerate: 0.000001, blocks: 6 }).feerate, '0.000001 BTC per kvB = 0.1 sats per vbyte');
+  assert.equal(r('estimatesmartfee', { feerate: 0.00012345 }).feerate, '0.00012345 BTC per kvB = 12.345 sats per vbyte');
+  assert.deepEqual(r('getmempoolinfo', { size: 3, mempoolminfee: 1e-6, minrelaytxfee: 0.00001, total_fee: 0.5 }), { size: 3, mempoolminfee: '0.000001 BTC per kvB = 0.1 sats per vbyte', minrelaytxfee: '0.00001 BTC per kvB = 1 sats per vbyte', total_fee: '0.5 BTC = 50,000,000 sats' });
+  assert.equal(r('getnetworkinfo', { relayfee: 0.00000100, incrementalfee: 0.000001 }).relayfee, '0.000001 BTC per kvB = 0.1 sats per vbyte');
+  assert.deepEqual(r('getmempoolentry', { vsize: 141, fees: { base: 0.00000282 } }), { vsize: 141, fees: { base: '0.00000282 BTC = 282 sats' } });
+  assert.deepEqual(r('gettxout', { value: 50, coinbase: true, confirmations: 7 }), { value: '50 BTC = 5,000,000,000 sats', coinbase: true, confirmations: 7 });
+  assert.deepEqual(r('getblockstats', { avgfee: 282 }), { avgfee: 282 }); assert.equal(r('getblockcount', 5), 5);
+});
+
+test('people find a method with their own words', () => {
+  for (const [q, name] of [['minimum fee rate mempool', 'getmempoolinfo'], ['fee estimate', 'estimatesmartfee'], ['balance of an address', 'scantxoutset'], ['connected peers', 'getpeerinfo'], ['sync progress', 'getblockchaininfo']]) assert.ok(searchMethods('bitcoin', q).slice(0, 3).some((m) => m.name === name), `${q}: ${searchMethods('bitcoin', q).slice(0, 5).map((m) => m.name)}`);
 });

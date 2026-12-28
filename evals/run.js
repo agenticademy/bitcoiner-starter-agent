@@ -44,6 +44,7 @@ async function play(s) {
       calls.push([name, a]);
       const wrong = realError(name, a) || s.errors?.(name, a);
       if (wrong) return { ok: false, text: `It did not work: ${wrong}` };
+      if (name === 'build_transaction') return { ok: true, text: 'Built.', say: { en: 'Ready to sign.', es: 'Tu transacción está lista para firmar en la red signet, con los datos de la tarjeta.' } }; // the dashboard writes this answer
       return { ok: true, text: s.results?.[name] || (name === 'check_setup' ? SETUPS[s.setup] : 'Done.') };
     },
   });

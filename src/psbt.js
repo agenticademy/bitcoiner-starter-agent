@@ -141,6 +141,16 @@ export const onDraft = (f) => watchers.add(f);
 export const listDrafts = () => drafts;
 function keep(draft) { drafts.push(draft); if (drafts.length > 10) drafts.shift(); for (const f of watchers) f(draft); return draft; }
 
+/** What the user reads in the chat, written here from the checked transaction, because a small model can get a zero wrong. */
+export function draftSay(t) {
+  const amount = (s) => `${btc(s).replace(/\.?0+$/, '')} BTC (${num(s)} sats)`;
+  const lines = (w) => [w.head, '', ...t.pays.map((p) => `- **${w.pays}:** ${amount(p.sats)} ${w.to} \`${p.address}\``), t.change ? `- **${w.change}:** ${amount(t.change.sats)} ${w.to} \`${t.change.address}\`` : `- ${w.none}`, `- **${w.fee}:** ${num(t.fee)} sats`, '', w.end].join('\n');
+  return {
+    en: lines({ head: `Your ${t.network} transaction is ready to sign. I did not sign it or send it.`, pays: 'Pays', change: 'Change', to: 'to', none: 'No change comes back.', fee: 'Fee', end: 'The card has the notes and the button to copy it. Check the addresses and amounts there, and again in your own wallet when you sign.' }),
+    es: lines({ head: `Tu transacción en ${t.network} está lista para firmar. No la firmé ni la envié.`, pays: 'Paga', change: 'Cambio', to: 'a', none: 'No vuelve cambio.', fee: 'Comisión', end: 'La tarjeta tiene las notas y el botón para copiarla. Revisá ahí las direcciones y los montos, y otra vez en tu propia billetera cuando firmes.' }),
+  };
+}
+
 /** What the model gets: enough to explain it. The PSBT itself goes to the page, so no model can change it on the way. */
 export function draftText(t) {
   const amount = (s) => `${num(s)} sats (${btc(s)} BTC)`;
