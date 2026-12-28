@@ -148,7 +148,7 @@ services:
 
   # ------------------------------------------------------------------ Nostr relay
   nostr-relay:
-    image: ${STRFRY_IMAGE:-dockurr/strfry:1.1.3@sha256:599ab3500dbfbe6cb78c668e1892cd9802c192d066df4660e8e3175034a8344d}
+    image: ${STRFRY_IMAGE:-dockurr/strfry:1.1.4@sha256:eb1704d15b1701fa5cd5cafd1496a561eab72349a13579ba9399911213a8415d}
     restart: unless-stopped
     logging: *logging
     volumes: ["nostr-relay:/app/strfry-db", "./strfry/strfry.conf:/etc/strfry.conf:ro"]
