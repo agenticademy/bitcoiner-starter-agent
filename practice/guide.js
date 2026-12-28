@@ -80,7 +80,7 @@ export const over = () => live;
 /** 'granted', 'prompt', 'denied', or 'unknown' where the browser does not say. */
 const permission = () => navigator.permissions.query({ name: 'loopback-network' }).then((p) => p.state, () => 'unknown');
 /** True when something answers there. The answer itself stays closed to this page. */
-const answers = () => fetch(`${HOME}/robot.svg`, { mode: 'no-cors', cache: 'no-store', targetAddressSpace: 'loopback', signal: AbortSignal.timeout(20000) }).then(() => true, () => false);
+const answers = () => fetch(`${HOME}/icon.svg`, { mode: 'no-cors', cache: 'no-store', targetAddressSpace: 'loopback', signal: AbortSignal.timeout(20000) }).then(() => true, () => false);
 
 function say(...content) { note = el('p', ...content); if (step === 4) redraw(); }
 async function look() {

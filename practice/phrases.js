@@ -14,7 +14,7 @@ function nodeIn(text) {
   const kind = /nostr|relay/i.test(text) ? 'nostr' : /lightning|lnd/i.test(text) ? 'lightning' : /\bord\b|inscription|rune/i.test(text) ? 'ord' : /bitcoin|btc|node|nodo/i.test(text) ? 'bitcoin' : null;
   const network = NETWORK.find(([, re]) => re.test(text))?.[0];
   if (kind === 'nostr') return 'nostr-relay';
-  return kind && network ? NODES.find((n) => n.kind === kind && n.network === network)?.id : network && /start|run|stop|inicia|arranca|para\b|det[eé]n/i.test(text) ? `btc-${network}` : null;
+  return kind && network ? NODES.find((n) => n.kind === kind && n.network === network)?.id : network && /start|run|stop|block|height|inicia|arranca|para\b|det[eé]n|bloque/i.test(text) ? `btc-${network}` : null;
 }
 const FREE = 'For free conversation, press the button at the top and load a free model in this browser, or set up your own dashboard.';
 const KNOWN = ['"Check my setup"', '"What can this computer run?"', '"Mine 10 blocks"', '"Start the Bitcoin testnet4 node"', '"Which block is signet at?"', '"Explain the test networks"', '"Help me install it"'];

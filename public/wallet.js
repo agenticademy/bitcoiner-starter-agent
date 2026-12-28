@@ -8,7 +8,7 @@ const stop = () => { clearInterval(poll); poll = null; };
 const call = (n, action, body) => api(`/api/wallet/${n.id}/${action}`, body);
 const open = (n, title, ...content) => { stop(); openDialog(`${title}, ${n.label}`, [n.network === 'mainnet' ? el('p.warn', 'This is mainnet: real money.') : practice ? el('p.muted.small', 'Practice: made-up coins. Use made-up names, never a real invoice.') : null, ...content.flat()], { closed: stop }); };
 
-export const walletButtons = (n) => el('div.actions', el('button.primary', { onclick: () => receive(n) }, 'Receive'), el('button.primary', { onclick: () => send(n) }, 'Send'), el('button', { onclick: () => channel(n) }, 'Open channel'), el('button', { onclick: () => activity(n) }, 'Activity'));
+export const walletButtons = (n) => [el('button.primary', { onclick: () => receive(n) }, 'Receive'), el('button.primary', { onclick: () => send(n) }, 'Send'), el('button', { onclick: () => channel(n) }, 'Open channel'), el('button', { onclick: () => activity(n) }, 'Activity')];
 
 function code(text) {
   const c = el('canvas');

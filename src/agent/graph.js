@@ -120,7 +120,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
     const asks = [], refused = refusedIn(state.messages);
     for (const c of calls) {
       const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: saidBy(state.messages) });
-      if (p.ask && !refused.has(aim(c))) asks.push({ id: c.id, tool: c.name, ...p.ask });
+      if (p.ask && !refused.has(aim(c))) asks.push({ id: c.id, tool: c.name, node: c.args?.node, ...p.ask });
     }
     if (!asks.length) return { decisions: {} };
     // Named here because a browser, where the practice version runs, forgets the config after an await.

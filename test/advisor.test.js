@@ -48,6 +48,12 @@ test('Docker guides pick the right download', () => {
   assert.match(dockerGuide({ platform: 'darwin', appleSilicon: false }).button.url, /mac\/main\/amd64/);
   assert.match(dockerGuide({ platform: 'win32', arch: 'x64' }).button.url, /win\/main\/amd64/);
 });
+test('the brief sends a model to the node for a Lightning balance', () => {
+  const snap = computer({});
+  Object.assign(snap.nodes.find((n) => n.id === 'lnd-regtest'), { state: 'ok', height: 200, channels: 0, onchainSat: 5000 });
+  const line = brief(snap).split('\n').find((l) => l.startsWith('- lnd-regtest'));
+  assert.match(line, /walletbalance/); assert.doesNotMatch(line, /5000/);
+});
 test('the brief for a model is short and names what is off', () => {
   const b = brief(computer({ docker: 'missing' }));
   assert.match(b, /NOT INSTALLED/); assert.match(b, /never started: .*btc-mainnet/); assert.ok(b.length < 1500);

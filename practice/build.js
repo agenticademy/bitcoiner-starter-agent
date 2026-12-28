@@ -13,7 +13,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const { metafile } = await build({ ...options, metafile: true, entryPoints: { app: path.join(HERE, 'main.js') }, outdir: out, minify: true });
 cpSync(path.join(HERE, 'early.js'), path.join(out, 'early.js'));
-for (const f of ['style.css', 'robot.svg']) cpSync(path.join(ROOT, 'public', f), path.join(out, f));
+for (const f of ['style.css', 'icon.svg']) cpSync(path.join(ROOT, 'public', f), path.join(out, f));
 const page = readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace('<title>Bitcoiner Starter Agent</title>', '<title>Bitcoiner Starter Agent, practice version</title>\n<meta name="robots" content="noindex">\n<script src="early.js"></script>')
   // The character starts loading with the page, not after its scripts.
   .replace('</button>\n    </div>', '</button>\n      <iframe class="character" src="/embed/bitcoiner-agent" title="" tabindex="-1" aria-hidden="true" sandbox="allow-scripts allow-same-origin"></iframe>\n    </div>');
