@@ -20,7 +20,7 @@ import { OWN_TAB, siteAllowed, sites } from './site.js';
 import { wallet, WalletError } from './lightning.js';
 import { harness, harnessGuide, mcpHandler } from './mcp.js';
 import { deleteLocal, localState, offers, onLocal, stopLocal } from './models/local.js';
-import { PROVIDERS, ModelError, activeModel, connectKey, connectLocal, disconnectModel, explain, listModels, restoreModel } from './models/providers.js';
+import { PROVIDERS, ModelError, activeModel, connectKey, connectLocal, disconnectModel, explain, listModels, rawError, restoreModel } from './models/providers.js';
 import { NodeError, checkUpdates, forget, mustFind, snapshot } from './nodes.js';
 import { ROOT } from './paths.js';
 import { run } from './run.js';
@@ -139,7 +139,7 @@ async function chat(req, res, body, framed) {
   openSse(res);
   res.on('close', () => ctl.abort());
   try { await runTurn(graph, id, { text, decisions: body.decisions, framed }, (e) => sse(res, e), ctl.signal); }
-  catch (e) { if (!ctl.signal.aborted) { console.error('chat:', explain(e)); sse(res, { type: 'error', text: explain(e) }); } }
+  catch (e) { if (!ctl.signal.aborted) { console.error('chat:', rawError(e)); sse(res, { type: 'error', text: explain(e) }); } }
   finally { if (turns.get(id) === ctl) turns.delete(id); res.end(); }
 }
 

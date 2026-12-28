@@ -19,23 +19,32 @@ export class ModelError extends Error {}
 // exact number, and with a local model nothing should leave this computer, so estimate it.
 export class Chat extends ChatOpenAICompletions { async getNumTokens(text) { return Math.ceil(String(text).length / 4); } }
 function make({ provider, model, baseURL }, apiKey) {
-  if (provider === 'anthropic') return new ChatAnthropic({ model, apiKey, maxTokens: 4096, maxRetries: 1, streaming: true });
+  // Thinking counts as output, so a low limit could end a turn before its answer.
+  if (provider === 'anthropic') return new ChatAnthropic({ model, apiKey, maxTokens: 16000, maxRetries: 1, streaming: true });
   return new Chat({
     model, apiKey: apiKey || 'none', maxRetries: 1, streaming: true,
     configuration: { baseURL: provider === 'custom' ? baseURL : PROVIDERS[provider].baseURL },
   });
 }
 
-/** Says what went wrong in words, and never repeats a key a provider may have echoed. */
+/** The provider's own words, for the terminal window, without a key it may have echoed. */
+export const rawError = (e) => String(e.message || e).replace(/(sk|key|AIza|hf_)[\w-]{8,}/gi, '[key]').split('\n')[0].slice(0, 1000);
+/** Says what went wrong in words. */
 export function explain(e) {
-  const status = e.status || e.response?.status, text = String(e.message || e).replace(/(sk|key|AIza|hf_)[\w-]{8,}/gi, '[key]');
+  const status = e.status || e.response?.status, text = rawError(e);
   if (status === 401 || status === 403) return 'The provider refused this key. Check that you copied all of it and that it is active.';
   if (status === 402 || /quota|billing|credit/i.test(text)) return 'The provider says this account has no credit left for that model.';
   if (status === 404) return 'The provider does not have that model, or this key may not use it.';
   if (status === 429) return 'The provider is limiting requests. Wait a minute and try again.';
   if (/ECONNREFUSED|fetch failed|Connection error|ENOTFOUND|timed? ?out/i.test(text)) return 'I could not reach the model. Check that its server is running and the address is right.';
-  return text.split('\n')[0].slice(0, 240);
+  if (/\bthinking\b.*\bblock|`signature`/i.test(text)) return 'The model could not go on with this chat. Open the dashboard in a new tab to start a new one.';
+  if (/prompt is too long|context.{0,20}(length|window|size)|maximum context/i.test(text)) return 'This chat got too long for the model. Open the dashboard in a new tab to start a new one.';
+  const said = short(text.replace(/^\d{3} /, '').replace(/ \(path: [^)]*\)$/, ''));
+  if (status >= 500) return `The model's server had a problem. Try again in a minute. It said: ${said}`;
+  return status >= 400 ? `The provider did not accept this request. It said: ${said}` : said;
 }
+/** Cut between words, and visibly. */
+const short = (t, max = 220) => (t.length <= max ? t : `${t.slice(0, max).replace(/\s+\S*$/, '')}…`);
 
 export async function listModels({ provider, baseURL }, apiKey) {
   const p = PROVIDERS[provider];
@@ -69,7 +78,7 @@ const checkBase = (url) => {
   return url.replace(/\/+$/, '');
 };
 
-let current = null; // { info, chat, padToolCalls }
+let current = null; // { info, chat, padToolCalls, thinking }
 
 export async function connectKey({ provider, apiKey, model, baseURL, remember = true }) {
   const p = PROVIDERS[provider];
@@ -84,7 +93,7 @@ export async function connectKey({ provider, apiKey, model, baseURL, remember = 
   if (remember) setSecret(provider, apiKey); else setSecret(provider, null);
   stopLocal();
   setModel(remember ? { source: 'key', provider, model, baseURL } : null);
-  current = { info: { source: 'key', provider, label: p.label, model, keyEnd: apiKey.slice(-4) }, chat };
+  current = { info: { source: 'key', provider, label: p.label, model, keyEnd: apiKey.slice(-4) }, chat, thinking: provider === 'anthropic' };
   return current.info;
 }
 
@@ -113,6 +122,6 @@ export async function restoreModel() {
   if (saved?.source === 'key' && PROVIDERS[saved.provider]) {
     const key = getSecret(saved.provider) || '';
     if (!key && saved.provider !== 'custom') return;
-    current = { info: { ...saved, label: PROVIDERS[saved.provider].label, keyEnd: key.slice(-4) }, chat: make(saved, key) };
+    current = { info: { ...saved, label: PROVIDERS[saved.provider].label, keyEnd: key.slice(-4) }, chat: make(saved, key), thinking: saved.provider === 'anthropic' };
   } else if (saved?.source === 'local' && localModel(saved.model)?.ready) await connectLocal(saved.model).catch((e) => console.error('model:', e.message));
 }
