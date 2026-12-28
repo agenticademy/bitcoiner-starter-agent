@@ -96,12 +96,12 @@ function freePane(pane) {
         m.ready && el('button.quiet', { onclick: async () => { await api('/api/model/delete', { id: m.id }); openModel('free'); } }, 'Delete file')];
     };
     pane.replaceChildren(...[
-      el('p', `These are free and passed our own test at running this dashboard. This computer has ${o.memoryGB} GB of memory, shared with your nodes.`),
+      el('p', `Free, and tested by us at running this dashboard. This computer has ${o.memoryGB} GB of memory, shared with your nodes.`),
       !o.supported && el('div.warn', 'There is no ready-made model runner for this computer. Run a model with Ollama or LM Studio instead, and connect it under "Your API key", Other.'),
       l.phase === 'error' && el('div.alert', l.error),
       ...o.models.map((m) => el(`article.model${m.recommended ? '.best' : ''}${m.fits || m.tight ? '' : '.no'}`,
         el('h3', m.label, m.recommended && el('span.best-tag', 'Best for this computer')),
-        el('p', `${m.about} By ${m.maker}. Passed ${m.score} of 24 tests.`),
+        el('p', `${m.about} By ${m.maker}. Passed ${m.score} of ${m.of} tests.`),
         el('p', `${bytes(m.bytes)} download, needs about ${m.ramGB} GB of memory${m.fits ? '' : m.tight ? ', which is tight here' : ', more than this computer can spare'}. `, el('a', { href: m.licenseUrl, target: '_blank', rel: 'noopener' }, m.license), ', ', el('a', { href: m.page, target: '_blank', rel: 'noopener' }, 'model page'), m.notice && `. ${m.notice}`),
         el('div.do', button(m)),
         l.id === m.id && working() && el('div', { style: 'grid-column:1/-1;margin-top:6px' }, el('div.bar', el('i', { style: `width:${l.phase === 'downloading' ? pct : 100}%` })), el('p', { style: 'margin-top:5px' }, l.phase === 'downloading' ? `Downloading ${l.what}: ${bytes(l.done)} of ${bytes(l.total)}. You can close this window.` : l.phase === 'checking' ? 'Checking the file against its known fingerprint.' : 'Starting it and testing that it can use tools. The first time can take a minute or two.')))),

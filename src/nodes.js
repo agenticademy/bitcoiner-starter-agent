@@ -1,4 +1,5 @@
 // The state of every node, and what can be done with them: start, stop, restart, change, delete.
+import { totalmem } from 'node:os';
 import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, TUNING, hasMode, modeSizeGB, nodeById } from './catalog.js';
 import { getNode, getVersion, setNode, setVersion } from './config.js';
 import { SOURCES, findLatest, newer } from './versions.js';
@@ -366,6 +367,8 @@ export async function changeNode(id, setting, value) {
     if (!t || !t.kinds.includes(node.kind)) throw new NodeError(`${id} has no setting "${setting}". It has: ${['mode', 'port', ...Object.keys(TUNING).filter((k) => TUNING[k].kinds.includes(node.kind))].join(', ')}.`);
     if (t.mode && modeOf(node) !== t.mode) throw new NodeError(`${setting} only applies in ${t.mode} mode.`);
     if (!Number.isInteger(v) || v < t.min || v > t.max) throw new NodeError(`${setting} is a whole number from ${t.min} to ${t.max}${t.unit ? ` ${t.unit}` : ''}.`);
+    const half = Math.floor(totalmem() / 2e6);
+    if (setting === 'dbcache' && v > half) throw new NodeError(`${v} MB is too much for this computer. The most is half its memory, ${half} MB.`);
     setNode(id, { [setting]: v });
   }
   const restart = seen.container === 'running';

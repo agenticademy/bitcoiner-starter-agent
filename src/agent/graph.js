@@ -36,7 +36,7 @@ const State = Annotation.Root({
   corrected: Annotation({ reducer: (_, next) => next, default: () => false }),
 });
 
-const CLAIMS = /\b(I('ve| have)?( now| just| successfully)* (started|stopped|restarted|deleted|changed|mined|opened|launched)|(He|he) (iniciado|arrancado|detenido|parado|apagado|reiniciado|borrado|eliminado|cambiado|minado|abierto|lanzado|puesto en marcha))\b|(^|[.!\n¡] *)(Inicié|Arranqué|Detuve|Paré|Apagué|Reinicié|Borré|Eliminé|Cambié|Miné|Abrí|Done\b|Listo\b|Hecho\b|Started |Starting |Stopping |Iniciando |Arrancando )/;
+const CLAIMS = /\b(I('ve| have)?( now| just| successfully)* (started|stopped|restarted|reinstalled|deleted|changed|mined|opened|launched)|(He|he) (iniciado|comenzado|empezado|arrancado|creado|detenido|parado|apagado|reiniciado|borrado|eliminado|cambiado|minado|abierto|lanzado|puesto en marcha))\b|(^|[.!\n¡] *)(Inicié|Comencé|Empecé|Arranqué|Detuve|Paré|Apagué|Reinicié|Borré|Eliminé|Cambié|Miné|Abrí|Done\b|Listo\b|Hecho\b|Started |Starting |Stopping |Iniciando |Arrancando )/;
 /** An answer that says something was done, in a turn where no tool ran. */
 export function claimsTooMuch(messages) {
   const last = messages.at(-1);
@@ -44,6 +44,7 @@ export function claimsTooMuch(messages) {
   const turn = messages.slice(messages.findLastIndex(isUser));
   return !turn.some((m) => m.getType() === 'tool') && CLAIMS.test(textOf(last));
 }
+const NOTHING_DONE = '\n\n**Note from the dashboard:** the agent ran no action, so nothing has changed. Ask it again, or use the buttons on the cards.';
 const CORRECTION = '(Note from the dashboard, not from the user.) You called no tool, so nothing has been done yet. If the user asked for an action, call the tool now. If not, answer again without saying that you did something. Answer in the language of the user.';
 
 export const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
@@ -124,9 +125,11 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
   return new StateGraph(State)
     .addNode('think', think).addNode('approve', approve).addNode('act', act)
     .addEdge(START, 'think')
+    // First it gets a chance to do it. If it insists, the person is told that nothing happened.
+    .addNode('admit', async (s) => { const last = s.messages.at(-1); return { messages: [new AIMessage({ id: last.id, content: textOf(last) + NOTHING_DONE })] }; })
     .addNode('correct', async () => ({ messages: [new HumanMessage({ content: CORRECTION, name: 'dashboard' })], corrected: true }))
-    .addConditionalEdges('think', (s) => (s.messages.at(-1).tool_calls?.length ? 'approve' : !s.corrected && claimsTooMuch(s.messages) ? 'correct' : END), ['approve', 'correct', END])
-    .addEdge('correct', 'think')
+    .addConditionalEdges('think', (s) => (s.messages.at(-1).tool_calls?.length ? 'approve' : !claimsTooMuch(s.messages) ? END : s.corrected ? 'admit' : 'correct'), ['approve', 'correct', 'admit', END])
+    .addEdge('correct', 'think').addEdge('admit', END)
     .addEdge('approve', 'act').addEdge('act', 'think')
     .compile({ checkpointer });
 }
@@ -162,6 +165,7 @@ export async function runTurn(graph, threadId, { text, decisions, setup }, emit,
       const name = Object.keys(part)[0];
       emit({ type: 'step', node: name });
       if (name === 'correct') { answer = ''; emit({ type: 'retract' }); }
+      if (name === 'admit') answer = textOf(part.admit.messages[0]).trim();
       if (name === 'think') { const m = part.think.messages[0]; if (!m.tool_calls?.length) answer = textOf(m).trim(); else emit({ type: 'calling' }); }
     }
   }

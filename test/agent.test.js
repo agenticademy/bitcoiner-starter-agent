@@ -48,14 +48,14 @@ test('writing something else while an approval waits cancels it', async () => {
   assert.deepEqual(p.ran, []);
 });
 test('an answer that claims work nobody did goes back once', async () => {
-  const m = scripted('He iniciado el nodo de Lightning.', call('start_node', { node: 'lnd-regtest' }), 'Listo, está arrancando.');
+  const m = scripted('He comenzado el primer nodo.', call('start_node', { node: 'lnd-regtest' }), 'Listo, está arrancando.');
   const p = play(m);
   assert.equal((await p.turn({ text: 'arrancá lightning' })).answer, 'Listo, está arrancando.');
   assert.equal(p.ran.length, 1);
   assert.match(m.seen[1].at(-1).content, /nothing has been done/);
   assert.ok(p.events.some((e) => e.type === 'retract'));
   const stubborn = play(scripted('I started it.', 'I started it.'));
-  assert.equal((await stubborn.turn({ text: 'start' })).answer, 'I started it.');
+  assert.match((await stubborn.turn({ text: 'start' })).answer, /^I started it\.\n\n.*nothing has changed/);
 });
 test('the same call twice in a turn runs once', async () => {
   const p = play(scripted(call('start_node', { node: 'btc-signet' }), call('start_node', { node: 'btc-signet' }), 'Started.'));

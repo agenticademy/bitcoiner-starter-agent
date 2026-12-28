@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { totalmem } from 'node:os';
 import { test } from 'node:test';
 import './helpers.js';
 const { NODES, nodeArgs, modeSizeGB, nodeById } = await import('../src/catalog.js');
 const { envText } = await import('../src/config.js');
 const { riskOf } = await import('../src/rpc/risk.js');
 const { RPC, searchMethods, terminalCommand } = await import('../src/rpc/index.js');
-const { explainFailure } = await import('../src/nodes.js');
+const { changeNode, explainFailure } = await import('../src/nodes.js');
 const compose = readFileSync(new URL('../docker/compose.yml', import.meta.url), 'utf8');
 
 test('every node is a service in compose.yml, with the same defaults', () => {
@@ -52,3 +53,5 @@ test('known failures are explained', () => {
   assert.match(explainFailure('Bind for 127.0.0.1:8332 failed: port is already allocated').fix, /port/);
   assert.equal(explainFailure('UpdateTip: new best=000'), null);
 });
+
+test('the cache cannot take more than half the memory', { skip: totalmem() >= 32e9 }, () => assert.rejects(changeNode('btc-signet', 'dbcache', 16000), /half its memory/));

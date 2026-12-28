@@ -34,11 +34,11 @@ const totalGB = os.totalmem() / 2 ** 30;
 export function offers() {
   const list = MODELS.map((m) => ({
     id: m.id, label: m.label, maker: m.maker, bytes: m.bytes, license: m.license, licenseUrl: m.licenseUrl, page: `https://huggingface.co/${m.repo}`,
-    ramGB: m.ramGB, score: m.score, about: m.about, notice: m.notice, ready: size(fileOf(m)) === m.bytes, partial: size(`${fileOf(m)}.part`),
+    ramGB: m.ramGB, score: m.score, of: m.of, about: m.about, notice: m.notice, ready: size(fileOf(m)) === m.bytes, partial: size(`${fileOf(m)}.part`),
     // Docker and the nodes share this memory, so a model may take a good third of it.
     fits: m.ramGB <= totalGB * 0.45, tight: m.ramGB > totalGB * 0.45 && m.ramGB <= totalGB * 0.7,
   }));
-  const best = list.filter((m) => m.fits).sort((a, b) => b.score - a.score || a.bytes - b.bytes)[0];
+  const best = list.filter((m) => m.fits).sort((a, b) => b.score / b.of - a.score / a.of || a.bytes - b.bytes)[0];
   return { memoryGB: Math.round(totalGB), supported: !!process.env.LLAMA_SERVER_BIN || !!ENGINES[`${process.platform}-${process.arch}`], models: list.map((m) => ({ ...m, recommended: m === best })) };
 }
 
