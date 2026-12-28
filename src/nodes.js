@@ -100,7 +100,7 @@ async function readOrd(node, all) {
   const lag = nodeHeight === null ? (own ? 0 : null) : nodeHeight - height; // the Bitcoin node behind a connected ord may not be here
   return {
     state: s.unrecoverably_reorged ? 'error' : lag === null ? 'attention' : lag > 2 ? 'syncing' : 'ok',
-    note: s.unrecoverably_reorged ? 'ord stopped after a deep chain reorganization. Its index must be rebuilt: delete its data and start it again.' : lag === null ? `Its Bitcoin node, ${node.needs}, is not answering.` : '',
+    note: s.unrecoverably_reorged ? 'ord stopped after a deep chain reorganization, further back than its saved points. Only its own index must be rebuilt: delete the data of ord, not of Bitcoin, and start it again.' : lag === null ? `Its Bitcoin node, ${node.needs}, is not answering.` : '',
     height, nodeHeight, behind: lag, progress: nodeHeight ? Math.min(height / nodeHeight, 1) : null, etaSeconds: lag > 2 ? eta(node.id, height / nodeHeight) : null,
     inscriptions: s.inscriptions, cursed: s.cursed_inscriptions, runes: s.runes, uptime: s.uptime?.secs,
     indexes: { inscriptions: s.inscription_index, runes: s.rune_index, addresses: s.address_index, sats: s.sat_index }, version: own ? 'ord' : `ord ${getVersion('ord').version}`,

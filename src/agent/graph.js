@@ -85,15 +85,25 @@ export function wrongAmounts(messages) {
 }
 const keyOf = (c) => `${c.name} ${JSON.stringify(c.args || {})}`;
 
-/** What the model sees: recent messages only, one setup block (the newest), and old tool results cut short. */
-export function forModel(messages, { padToolCalls = false } = {}) {
-  // Start at a message of the user, and never cut into the turn in progress.
-  const now = messages.findLastIndex(isUser);
-  const from = messages.findIndex((m, i) => isUser(m) && (i >= messages.length - KEEP_MESSAGES || i === now));
+/** An answer as words and tool calls only, without the blocks that belong to one provider, such as Claude's thinking. */
+const inWords = (m) => new AIMessage({ content: textOf(m) || (m.tool_calls?.length ? '' : '(no answer)'), tool_calls: m.tool_calls });
+
+/**
+ * What the model sees: recent messages only, one setup block (the newest), and old tool results cut short.
+ *
+ * Claude signs its thinking for the exact messages before it, and refuses a chat where one of them changed. Its
+ * thinking has to stay while a turn uses tools, so within a turn this only adds messages at the end. Finished turns do
+ * change (their setup and long results go), so their thinking goes too. thinking: false takes all of it out.
+ */
+export function forModel(messages, { padToolCalls = false, thinking = false } = {}) {
+  // Start at a message of the user, and never cut into the turn in progress. For Claude, the start also stays put while the turn runs.
+  const now = messages.findLastIndex(isUser), end = thinking ? now + 1 : messages.length;
+  const from = messages.findIndex((m, i) => isUser(m) && (i >= end - KEEP_MESSAGES || i === now));
   const list = messages.slice(Math.max(from, 0));
   const last = list.findLastIndex(isUser);
-  return [new SystemMessage(SYSTEM), ...list.map((m, i) => {
-    const type = m.getType();
+  return [new SystemMessage(SYSTEM), ...list.map((message, i) => {
+    const type = message.getType();
+    const m = type === 'ai' && Array.isArray(message.content) && !(thinking && i > last) ? inWords(message) : message;
     if (type === 'human' && i !== last) return new HumanMessage(withoutSetup(textOf(m))); // also drops the name, which some servers refuse
     if (type === 'tool' && i < last && textOf(m).length > 500) return new ToolMessage({ content: `${textOf(m).slice(0, 500)}\n... (cut)`, tool_call_id: m.tool_call_id, name: m.name });
     // LFM3 repeats a finished call when an earlier tool-call turn has empty text (llama.cpp issue 34360).
@@ -102,14 +112,18 @@ export function forModel(messages, { padToolCalls = false } = {}) {
   })];
 }
 
-/** getModel() → { chat, padToolCalls }: a LangChain chat model, looked up on each turn so it can change. */
+/** Claude refused thinking from earlier in this chat. */
+const refusesThinking = (e) => e.status === 400 && /signature|thinking/i.test(e.message);
+
+/** getModel() → { chat, padToolCalls, thinking }: a LangChain chat model, looked up on each turn so it can change. */
 export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare: check = prepare, runTool: execute = runTool } = {}) {
   async function think(state, config) {
-    const { chat, padToolCalls } = getModel();
+    const { chat, padToolCalls, thinking } = getModel();
     // On the last allowed round the model may not call tools, so the turn always ends in an answer.
     const lastRound = state.rounds >= MAX_ROUNDS - 1;
     const model = chat.bindTools(toolSpecs, lastRound ? { tool_choice: 'none' } : undefined);
-    let reply = await model.invoke(forModel(state.messages, { padToolCalls }), config);
+    const ask = (thinking) => model.invoke(forModel(state.messages, { padToolCalls, thinking }), config);
+    let reply = await ask(thinking).catch((e) => { if (thinking && refusesThinking(e)) return ask(false); throw e; });
     if (lastRound && reply.tool_calls?.length) reply = new AIMessage(textOf(reply) || 'I tried several steps and stopped before finishing. Tell me which part to do first.');
     return { messages: [reply], rounds: state.rounds + 1 };
   }
