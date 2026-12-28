@@ -7,7 +7,7 @@ const { NODES, nodeArgs, modeSizeGB, nodeById } = await import('../src/catalog.j
 const { envText } = await import('../src/config.js');
 const { riskOf } = await import('../src/rpc/risk.js');
 const { RPC, searchMethods, terminalCommand } = await import('../src/rpc/index.js');
-const { changeNode, explainFailure } = await import('../src/nodes.js');
+const { changeNode, explainFailure, walletWait } = await import('../src/nodes.js');
 const compose = readFileSync(new URL('../docker/compose.yml', import.meta.url), 'utf8');
 
 test('every node is a service in compose.yml, with the same defaults', () => {
@@ -55,3 +55,11 @@ test('known failures are explained', () => {
 });
 
 test('the cache cannot take more than half the memory', { skip: totalmem() >= 32e9 }, () => assert.rejects(changeNode('btc-signet', 'dbcache', 16000), /half its memory/));
+
+test('only a mainnet Lightning node ever asks for a wallet and its 24 words', () => {
+  for (const id of ['lnd-regtest', 'lnd-signet', 'lnd-testnet4']) for (const w of ['NON_EXISTING', 'LOCKED']) { const s = walletWait(nodeById(id), w); assert.equal(s.state, 'starting'); assert.doesNotMatch(s.note, /24 words|password/); }
+  assert.match(walletWait(nodeById('lnd-mainnet'), 'NON_EXISTING').note, /24 words/);
+  assert.match(walletWait(nodeById('lnd-mainnet'), 'LOCKED').note, /password/);
+  assert.equal(walletWait(nodeById('lnd-regtest'), 'RPC_ACTIVE'), null);
+  assert.equal(walletWait(nodeById('lnd-mainnet'), 'LOCKED', true).state, 'attention');
+});

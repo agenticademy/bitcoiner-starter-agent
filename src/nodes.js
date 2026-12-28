@@ -57,14 +57,20 @@ async function readBitcoin(node) {
   };
 }
 
+/** What a wallet that is not open means. On a test network LND makes its own and says NON_EXISTING meanwhile, so only mainnet asks the user for one. */
+export function walletWait(node, wallet, connected = false) {
+  if (!['NON_EXISTING', 'LOCKED'].includes(wallet)) return null;
+  if (connected) return { state: 'attention', wallet, note: 'Its wallet is locked. Unlock it where that node runs.' };
+  if (node.network !== 'mainnet') return { state: 'starting', wallet, note: 'LND is making its practice wallet.' };
+  return { state: 'wallet', wallet, note: wallet === 'LOCKED' ? 'Its wallet is locked. Unlock it with your password.' : 'It needs a wallet, and only you can create it: you choose the password and write down the 24 words.' };
+}
 async function readLightning(node, all) {
   const st = await lncli(node, ['state'], { timeout: 10000 });
   let wallet = null;
   try { wallet = JSON.parse(st.out).state; } catch { /* not up yet */ }
   if (!wallet) return { state: 'starting', note: 'LND is starting.' };
-  if (connectionOf(node.id) && ['NON_EXISTING', 'LOCKED'].includes(wallet)) return { state: 'attention', wallet, note: 'Its wallet is locked. Unlock it where that node runs.' };
-  if (wallet === 'NON_EXISTING') return { state: 'wallet', wallet, note: 'It needs a wallet, and only you can create it: you choose the password and write down the 24 words.' };
-  if (wallet === 'LOCKED') return { state: 'wallet', wallet, note: 'Its wallet is locked. Unlock it with your password.' };
+  const wait = walletWait(node, wallet, !!connectionOf(node.id));
+  if (wait) return wait;
   const info = await lncli(node, ['getinfo'], { timeout: 12000, readonly: true });
   if (info.code !== 0) return { state: 'starting', wallet, note: 'LND is opening its wallet.' };
   const i = JSON.parse(info.out);

@@ -22,11 +22,12 @@ const size = (g) => (g >= 1000 ? `${(g / 1000).toFixed(1)} TB` : `${g} GB`);
 
 const WHO = { read: 'you may call it', change: 'you may call it after the user approves', user: 'only the user may run it, in a terminal' };
 const describe = (kind, m) => `${m.usage}\n  ${m.about} (${WHO[riskFor(kind, m.name)]})`;
-/** What the catalog says of the RPC methods a message names, so that no model explains one from memory. */
-export function methodsIn(text) {
+/** Facts that go with a message, so that a small model does not guess: what the catalog says of the methods it names, and that addresses can become a transaction. */
+export function hintsFor(text) {
   const words = new Set(text.toLowerCase().match(/[a-z]{8,}/g));
   const found = ['bitcoin', 'lightning'].flatMap((kind) => RPC[kind].methods.filter((m) => words.has(m.name) && m.name !== 'disconnect').map((m) => `${KINDS[kind].software} ${describe(kind, m)}`));
-  return found.length ? `\nMethods the message names, from the catalog:\n${found.slice(0, 4).map((f) => f.slice(0, 700)).join('\n')}` : '';
+  const places = new Set(text.match(/\b(?:(?:bc|tb|bcrt)1[02-9ac-hj-np-z]{20,90}|[13mn2][1-9A-HJ-NP-Za-km-z]{25,34}|(?:wpkh|wsh|tr|pkh|sh)\(\S+)/g)).size;
+  return `${found.length ? `\nMethods the message names, from the catalog:\n${found.slice(0, 4).map((f) => f.slice(0, 700)).join('\n')}` : ''}${places > 1 ? '\nThe message has addresses to pay from and to. If the user wants a transaction with them, call build_transaction now. It works on every network, and the user signs the result in their own wallet.' : ''}`;
 }
 
 const PRUNES = 'It deletes its old blocks to free space. To have them again it would need to download the whole chain again.';

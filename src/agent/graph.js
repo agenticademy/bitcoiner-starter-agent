@@ -17,7 +17,7 @@ import * as z from 'zod';
 import { brief } from '../advisor.js';
 import { snapshot } from '../nodes.js';
 import { SYSTEM, withSetup, withoutSetup } from './prompt.js';
-import { TOOLS, methodsIn, prepare, runTool, toolByName } from './tools.js';
+import { TOOLS, hintsFor, prepare, runTool, toolByName } from './tools.js';
 
 // LangChain sends conversations to LangSmith when these are set in the terminal. Never from here.
 for (const k of ['LANGSMITH_TRACING', 'LANGSMITH_TRACING_V2', 'LANGCHAIN_TRACING', 'LANGCHAIN_TRACING_V2']) delete process.env[k];
@@ -155,7 +155,7 @@ export async function runTurn(graph, threadId, { text, decisions, setup, framed 
         await graph.updateState(config, { messages: last.tool_calls.map((c) => new ToolMessage({ content: 'The user did not answer and wrote something else.', tool_call_id: c.id, name: c.name })), decisions: {} }, 'act');
       }
     }
-    input = { messages: [new HumanMessage(withSetup((setup ?? brief(await snapshot())) + methodsIn(text), text))], rounds: 0, decisions: {}, corrected: false };
+    input = { messages: [new HumanMessage(withSetup((setup ?? brief(await snapshot())) + hintsFor(text), text))], rounds: 0, decisions: {}, corrected: false };
   }
   let answer = '';
   for await (const [mode, part] of await graph.stream(input, { ...config, streamMode: ['updates', 'messages', 'custom'] })) {
