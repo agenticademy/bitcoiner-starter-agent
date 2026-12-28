@@ -48,7 +48,7 @@ async function coinsOf(node, from, height) {
   const ranged = (d) => (d.includes('*') ? { desc: d, range: 1000 } : d);
   let r;
   try { r = await core(node, 'scantxoutset', ['start', list.map(ranged)], 900_000); }
-  catch (e) { throw new NodeError(/already in progress/i.test(e.message) ? 'The node is still going through the coins for an earlier request. Try again in a few minutes.' : e.message); }
+  catch (e) { throw new NodeError(/already in progress/i.test(e.message) ? 'The node is still going through the coins for an earlier request. Try again in a few minutes.' : /Nothing answers|no answer after/.test(e.message) ? 'Going through all the coins of the network took too long. Tell me the exact coins to spend, as txid:vout, and I can skip that.' : e.message); }
   const coins = r.unspents.filter((u) => !u.coinbase || height - u.height >= 99).map((u) => ({ id: `${u.txid}:${u.vout}`, sats: sat(u.amount) }));
   return { coins, young: r.unspents.length - coins.length, descriptors: list.filter((d) => !d.startsWith('addr(')).map(ranged) };
 }

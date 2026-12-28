@@ -40,8 +40,16 @@ export async function runOn(host, command, input = '\n', timeout = 25000) {
 const tunnels = new Map(); // "host to" → { port, child, pending, error, failedAt }
 const freePort = () => new Promise((resolve, reject) => { const s = createServer(); s.on('error', reject); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
-async function open(key, host, to) {
-  const port = await freePort(), t = { port };
+// Three at a time for each computer: an SSH server turns some away when many knock at once.
+const doors = new Map();
+async function through(host, work) {
+  const d = doors.get(host) || { open: 0, line: [] }; doors.set(host, d);
+  while (d.open >= 3) await new Promise((r) => { d.line.push(r); });
+  d.open += 1;
+  try { return await work(); } finally { d.open -= 1; d.line.shift()?.(); }
+}
+async function open(host, to) {
+  const port = await freePort(), key = `${host} ${to}`, t = { port };
   // The far end says "ready" only after ssh holds the port here, so no other program can stand in.
   // It lives as long as our end of its input: if the dashboard dies, so does the tunnel.
   const child = spawn(SSH, [...OPTIONS, '-o', 'ExitOnForwardFailure=yes', '-L', `127.0.0.1:${port}:${to}`, '--', host, 'echo ready; exec cat'], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -62,7 +70,7 @@ export async function tunnel(host, to) {
   if (t?.child) return t.port;
   if (t?.pending && !t.error) return (await t.pending).port;
   const fail = (error) => { tunnels.set(key, { error, failedAt: Date.now() }); throw error; };
-  const start = () => { const pending = open(key, host, to).then((n) => { tunnels.set(key, n); return n; }, fail); return pending; };
+  const start = () => { const pending = through(host, () => open(host, to)).then((n) => { tunnels.set(key, n); return n; }, fail); return pending; };
   if (!t) { const pending = start(); tunnels.set(key, { pending }); return (await pending).port; }
   // It was up or tried before: try again behind the scenes, so that a computer that is off does not hold up the page.
   if (!t.pending && Date.now() - t.failedAt > 15000) { const pending = start(); pending.catch(() => {}); tunnels.set(key, { ...t, pending }); }
@@ -71,7 +79,7 @@ export async function tunnel(host, to) {
 export function closeTunnels(host = null, to = null) {
   for (const [key, t] of tunnels) if (!host || key === `${host} ${to}`) { tunnels.delete(key); t.child?.kill(); t.pending?.then((n) => n.child.kill(), () => {}); }
 }
-for (const s of ['exit', 'SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { closeTunnels(); if (s !== 'exit') process.exit(0); });
+for (const s of ['exit', 'SIGINT', 'SIGTERM']) process.on(s, () => { closeTunnels(); if (s !== 'exit') process.exit(0); });
 
 // ---------------------------------------------------------------- reading files, there or in a container there
 
