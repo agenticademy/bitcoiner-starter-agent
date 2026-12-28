@@ -72,9 +72,9 @@ export function top(box) {
 
 let frame = null, live = false, timer = null, tries = 0;
 // The frame never moves in the page, because a frame that moves loads again. Only its size changes.
-const own = el('div.own', el('button.quiet', { onclick: () => { drop(); say('Press Look for it when you want to go on.'); } }, 'Not now'));
+const own = el('div.live', el('button.quiet', { onclick: () => { drop(); say('Press Look for it when you want to go on.'); } }, 'Not now'));
 document.body.append(own);
-const drop = () => { clearTimeout(timer); frame?.remove(); frame = null; own.className = 'own'; };
+const drop = () => { clearTimeout(timer); frame?.remove(); frame = null; own.className = 'live'; };
 /** True once the visitor's own dashboard covers the practice one. */
 export const over = () => live;
 /** 'granted', 'prompt', 'denied', or 'unknown' where the browser does not say. */
@@ -89,8 +89,9 @@ async function look() {
   if (await answers()) return show();
   const p = await permission();
   if (p === 'denied') return say('This browser blocks the connection. Allow "Apps on device" for this site in its settings and press Look for it, or open your dashboard in its own tab.');
+  if (p === 'unknown') return say('Safari does not let a page show it. Open your dashboard in its own tab: it is the same one, and I am in it too.');
   tries++;
-  if (tries > 1 && step === 4) say('I do not see it yet. Is its window still open, and does it say "ready"? I keep looking. In Safari, open it in its own tab: Safari does not let a page show it.');
+  if (tries > 1 && step === 4) say('I do not see it yet. Is its window still open, and does it say "ready"? I keep looking.');
   timer = setTimeout(look, Math.min(2000 + tries * 500, 10000));
 }
 function connect() { tries = 0; drop(); say('Looking.'); look(); }
@@ -108,10 +109,10 @@ addEventListener('message', (e) => {
   if (e.origin !== HOME || e.source !== frame?.contentWindow || e.data?.from !== 'bitcoiner-starter-agent') return;
   clearTimeout(timer);
   store('connected', '1');
-  if (e.data.state === 'needs-approval') { own.className = 'own ask'; return; }
+  if (e.data.state === 'needs-approval') { own.className = 'live ask'; return; }
   if (e.data.state !== 'ready' || live) return;
   live = true;
-  own.className = 'own all';
+  own.className = 'live all';
   react('done');
 });
 

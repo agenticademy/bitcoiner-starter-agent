@@ -29,6 +29,8 @@ You need a Mac (Apple silicon or Intel), Windows 10 or 11, or Linux, and 8 GB of
 
 The first start downloads Node.js if you do not have it (into this folder on Mac and Linux, with winget on Windows) and a few libraries. Keep the terminal window open while you use the dashboard. Closing it closes the dashboard and the agent; your nodes keep running.
 
+**Only want to look first?** `npm ci && npm run practice` builds a practice version into `dist/practice`: the same dashboard and agent inside a web page, with made-up nodes. Any web server can show it.
+
 ## The first ten minutes
 
 1. **Docker.** The page shows the steps for your computer and notices when Docker is ready. On Mac and Windows that is Docker Desktop, whose terms you accept yourself.
@@ -56,6 +58,8 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 | Nostr relay | strfry | one relay, for this computer |
 
 **Networks.** Mainnet is real money. Testnet4 and signet are public test networks with free coins. Regtest is a private practice network that lives only on your computer.
+
+**Nodes you already run.** On the card of its network, press **⋯** and **Connect one I already run**. It works with Bitcoin Core over RPC and with LND over REST, on this computer or on your home network (Umbrel and Start9 included, though we have not tried those two). The dashboard only looks at them: it never starts, stops, changes or spends from them. For LND it takes only `readonly.macaroon`, and refuses one that can spend. You do not need Docker for this.
 
 **Storage.** A full mainnet node takes about 1 TB, so plan a 2 TB SSD. A pruned one checks everything and takes about 27 GB, but ord cannot use it. Each test network takes 30 to 40 GB. [All sizes and their sources](docs/storage.md).
 
@@ -91,6 +95,7 @@ It knows every method of Bitcoin Core and LND, taken from the programs themselve
 ## Privacy and safety
 
 - Everything listens on `127.0.0.1`, so other computers cannot reach the dashboard or the nodes' ports. The dashboard also refuses requests from other websites open in your browser.
+- **A node you connect** is asked directly from this computer. Its password or read-only credential stays in `data/secrets.json`, no model sees it, and it goes only to the address you typed. Outside your home network the dashboard insists on `https`.
 - **agenticademy.org can show the dashboard inside its page**, only after you approve it once on this computer. It cannot read it or press anything, and learns only which setup steps are done. Deleting data and changing mainnet nodes stay in the dashboard's own tab. Press **Stop** at the bottom of the page to end it. [How it works](docs/embed.md).
 - The Nostr relay accepts any program on this computer, and that includes web pages, as Nostr web apps need. Do not keep private notes in it.
 - Any program running as your user can use the nodes, as with any local node. **That includes a coding tool with access to your terminal.** The limits above hold for the actions it gets from this dashboard, not for commands that you let it run by itself.
@@ -113,7 +118,7 @@ If you already changed a mode or port in the dashboard, add `--env-file data/nod
 ## When something fails
 
 - **A card says Problem:** it also says why and what to do. Press **Ask the agent**, or **⋯** and **Read its log**.
-- **You already run nodes:** if a port is taken, the new node uses the next free one and says so. Nodes you run elsewhere are not touched or imported.
+- **You already run nodes:** if a port is taken, the new node uses the next free one and says so. Nodes you run elsewhere are not touched. To see one here, [connect it](#the-nodes).
 - **Port 2009 is taken:** `PORT=2010 sh start.sh`
 - **Docker's disk is full:** Docker Desktop, Settings, Resources, Disk usage limit.
 - **Remove everything:** delete each node's data from its **⋯** menu, then delete this folder. By hand: `docker compose -f docker/compose.yml down -v`. **Both delete wallets too.**
@@ -129,6 +134,7 @@ src/rpc/    every RPC method, and what the agent may do with each
 src/mcp.js  the door for coding tools
 docker/     compose.yml and the ord and relay files
 evals/      the test a model must pass
+practice/   the practice version, built for a web page with esbuild
 ```
 
 The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph with three steps: `think`, `approve` and `act`. Code, not the model, decides what needs your approval, and the graph pauses until you answer.
@@ -136,6 +142,7 @@ The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph
 ```sh
 npm run update-nodes                           # point compose.yml at the newest releases
 npm run smoke                                  # run every node for real on the practice network
+npm run practice                               # build the practice version for a web page
 npm test                                       # the tests, no Docker needed
 npm run eval -- http://127.0.0.1:1234/v1 name  # test a model behind any OpenAI-compatible server
 ```

@@ -31,7 +31,7 @@ const BODY = {
   lightning: (n) => n.height !== undefined && [
     el('p.height', num(n.localSat + n.onchainSat), el('small', `sats${n.network === 'mainnet' ? '' : ' of play money'}`)),
     el('dl.facts', fact('In channels', sats(n.localSat)), fact('On-chain', `${sats(n.onchainSat)}${n.onchainPendingSat ? ` (+${num(n.onchainPendingSat)} waiting)` : ''}`), fact('Can receive', sats(n.remoteSat)), fact('Channels', `${n.channels} open${n.channelsPending ? `, ${n.channelsPending} opening` : ''}`), fact('Block', `${num(n.height)}${n.nodeHeight ? ` of ${num(n.nodeHeight)}` : ''}`), fact('Peers', n.peers), fact('Software', n.version)),
-    !n.channels && !n.channelsPending && el('p.note', 'No channels yet. Add coins with Receive, then open a channel.'),
+    !n.connected && !n.channels && !n.channelsPending && el('p.note', 'No channels yet. Add coins with Receive, then open a channel.'),
     n.connected ? el('p.note', 'You connected this node, so I only look at it. Pay from its own wallet.') : walletButtons(n),
   ],
   ord: (n) => n.height !== undefined && [
@@ -217,7 +217,7 @@ function connectOwn(n = status.nodes.find((x) => x.id === 'btc-mainnet')) {
     el('label.field', bitcoin ? 'Address of its RPC' : 'Address of its REST port', url),
     el('div.end', { style: 'justify-content:flex-start' }, el('button.primary', { onclick: go(true) }, 'It runs on this computer'), el('span.muted.small', bitcoin ? 'I read its .cookie file.' : 'I read its readonly.macaroon.')),
     el('details', el('summary.muted', { style: 'cursor:pointer' }, 'It runs on another computer, or in Umbrel or Start9'), el('div', { style: 'display:grid;gap:10px;margin-top:10px' },
-      bitcoin ? [el('label.field', 'RPC user name', user), el('label.field', 'RPC password', password)] : [el('label.field', 'readonly.macaroon, as hex', macaroon), el('p.muted.small', 'On that computer: od -An -tx1 -v readonly.macaroon | tr -d " \\n"  Not the admin one: I refuse any macaroon that can spend.')],
+      bitcoin ? [el('label.field', 'RPC user name', user), el('label.field', 'RPC password', password)] : [el('label.field', 'readonly.macaroon, as hex', macaroon), command('od -An -tx1 -v readonly.macaroon | tr -d " \\n"'), el('p.muted.small', 'Run that on its computer, in the folder of readonly.macaroon. Not the admin one: I refuse any macaroon that can spend.')],
       el('p.muted.small', 'It is saved in data/secrets.json, which only your user can read, and it is never shown to a model.'),
       el('div.end', el('button.primary', { onclick: go(false) }, 'Connect')))),
     spot]);

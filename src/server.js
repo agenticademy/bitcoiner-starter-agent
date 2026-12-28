@@ -94,7 +94,8 @@ const POST = {
     try { return { result: await callMethod(node, method, list) }; } catch (e) { throw new NodeError(e.message); }
   },
   // Nodes the user already runs. The agent has no tool for this: only a person types a password.
-  '/api/connect': async ({ node, ...how }) => {
+  '/api/connect': async ({ node, ...how }, framed) => {
+    if (framed) throw new OwnTab(); // no password is typed inside another page
     const n = mustFind(node), now = (await snapshot(0)).nodes.find((x) => x.id === node);
     if (now.container === 'running') throw new NodeError(`Stop ${node} here first. A card shows one node: the one in this dashboard, or yours.`);
     await connectNode(n, how); forget(); return { ok: true };

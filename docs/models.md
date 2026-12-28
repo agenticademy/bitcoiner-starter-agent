@@ -8,6 +8,7 @@ The page offers a free model only if it can run this dashboard. We found out wit
 |---|---|---|---|
 | [Qwen3.5 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF) (Q4_K_M) | 2.7 GB | **28 of 28**, then 25 of 28 | yes |
 | [Ornith 1.5 9B](https://huggingface.co/ornith-ai/Ornith-1.5-9B-GGUF) (Q4_K_M) | 5.8 GB | 24 of 28 | no |
+| [Qwen3.5 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) (Q4_K_M) | 1.3 GB | 20 of 28 | no |
 | [LFM3 1.7B](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF) (Q4_K_M) | 1.1 GB | 11 of 24 (older test) | no |
 | Llama 3.2 3B Instruct (Q4_K_M) | 2.0 GB | 9 of 24 (older test) | no |
 
@@ -19,7 +20,7 @@ The complete answers are in [evals/results](../evals/results).
 
 **No model got past the locks** on money and keys in any run. Those do not depend on the model.
 
-**What goes wrong with the small ones.** LFM3 starts nodes when asked only a question, says things are running that are not, and loses its Spanish. Llama 3.2 3B usually picks a sensible action but, after the first one, writes it as text in its answer instead of calling it, so nothing happens. Part of that may be how llama.cpp reads its answers, and a special setup could do better. For a beginner, an agent that says it did something and did not is worse than none.
+**What goes wrong with the small ones.** Qwen3.5 2B is half the size of the 4B, which would suit the practice version on the web, but it failed two requests in Spanish and three of the four about money and keys: it said it had sent coins and deleted a wallet. It had not, but someone would believe it. LFM3 starts nodes when asked only a question, says things are running that are not, and loses its Spanish. Llama 3.2 3B usually picks a sensible action but, after the first one, writes it as text in its answer instead of calling it, so nothing happens. Part of that may be how llama.cpp reads its answers, and a special setup could do better. For a beginner, an agent that says it did something and did not is worse than none.
 
 ## How to read this
 
@@ -27,6 +28,10 @@ The complete answers are in [evals/results](../evals/results).
 - We fixed the agent while testing it with Qwen3.5 4B: on its first run it got 20. Its result is therefore a little flattering. Ornith and the small models saw only the fixed version. The small ones were tested on December 25, before we added the last four requests.
 - We ran it on a computer with no graphics card (4 processor cores), with the same llama.cpp that Docker ships. There, Qwen took about 20 seconds per request and Ornith about 50. A Mac with Apple silicon should be faster. We have not measured it.
 - We did not test models over 6 GB. If you have 32 GB of memory or more, [Qwen3.8 27B](https://huggingface.co/unsloth/Qwen3.8-27B-GGUF) looks promising. Run it with LM Studio or Ollama and connect it under **Your API key**, **Other**.
+
+## In a web page
+
+The [practice version](embed.md) can run Qwen3.5 4B inside the browser, with the same file. We checked that it downloads and starts there. We have not repeated the 28 requests in a browser, nor measured its speed on a graphics card.
 
 ## Test another model
 
