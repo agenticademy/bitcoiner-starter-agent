@@ -56,9 +56,10 @@ It then gets these, each with `from: 'bitcoiner-starter-agent', v: 1`:
 | Message | When |
 |---|---|
 | `{ type: 'mood', mood }` | The mood changes, and once at the start: `idle`, `asleep` (no model yet), `thinking`, `working`, `asking` (it waits for a yes), `guiding` (it is explaining a step of the installation, in the bubble right below it) |
-| `{ type: 'look', node, why, x, y }` | The visitor points at a node or moves the keyboard to it (`why: 'pointer'`), or the agent works on it (`why: 'agent'`). `x` and `y` go from the middle of the character to the top line of the node's card, in CSS pixels, right and down |
+| `{ type: 'look', node, why: 'pointer', x, y }` | The visitor's pointer moves, anywhere on the dashboard, or the keyboard goes to something, or a finger taps. At most once a frame. `x` and `y` go from the middle of the character to that point, in CSS pixels, right and down. `node` is the node there, or `pointer` |
+| `{ type: 'look', node, why: 'agent', x, y }` | The agent works on a node. `x` and `y` point at the top line of its card. For two seconds, the pointer does not take over |
 | `{ type: 'look', node: 'step', why: 'agent', x, y }` | A new step of the installation appeared. `x` and `y` point at the bubble |
-| `{ type: 'look', node: null }` | The pointer left the nodes |
+| `{ type: 'look', node: null }` | The pointer rested for four seconds or left the dashboard: time for something of the character's own |
 | `{ type: 'react', name }` | A short reaction: `done`, `error`, or `no` (someone pasted a secret) |
 
 `node` is a name from the catalog, such as `btc-signet`. No amounts, states or text of the nodes go out. After an `agent` look, go back to normal after a couple of seconds: no message ends it.
