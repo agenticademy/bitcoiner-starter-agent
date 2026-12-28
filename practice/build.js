@@ -12,8 +12,12 @@ if (out === ROOT || ROOT.startsWith(out + path.sep)) throw new Error(`${out} hol
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const { metafile } = await build({ ...options, metafile: true, entryPoints: { app: path.join(HERE, 'main.js') }, outdir: out, minify: true });
+cpSync(path.join(HERE, 'early.js'), path.join(out, 'early.js'));
 for (const f of ['style.css', 'robot.svg']) cpSync(path.join(ROOT, 'public', f), path.join(out, f));
-const page = readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace('<title>Bitcoiner Starter Agent</title>', '<title>Bitcoiner Starter Agent, practice version</title>\n<meta name="robots" content="noindex">');
+const page = readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace('<title>Bitcoiner Starter Agent</title>', '<title>Bitcoiner Starter Agent, practice version</title>\n<meta name="robots" content="noindex">\n<script src="early.js"></script>')
+  // The character starts loading with the page, not after its scripts.
+  .replace('</button>\n    </div>', '</button>\n      <iframe class="character" src="/embed/bitcoiner-agent" title="" tabindex="-1" aria-hidden="true" sandbox="allow-scripts allow-same-origin"></iframe>\n    </div>');
+if (!page.includes('class="character"') || !page.includes('early.js')) throw new Error('public/index.html changed: the character has no place in the practice page.');
 writeFileSync(path.join(out, 'index.html'), page);
 const modules = path.join(ROOT, 'node_modules', '@wllama');
 cpSync(path.join(modules, 'wllama', 'esm', 'wasm', 'wllama.wasm'), path.join(out, 'parts', 'wllama.wasm'));

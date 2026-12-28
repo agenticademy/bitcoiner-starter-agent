@@ -62,3 +62,11 @@ test('the wallet refuses anything that looks real', async () => {
   assert.match((await post('/api/wallet/lnd-regtest/send/confirm', { token: p.token })).error, /already used/);
 });
 test('an unknown request says what it knows', async () => { assert.match((await say('sing me a song')).answer, /did not understand/); });
+test('the page starts with an empty ring, and the character loads first', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'page-'));
+  process.argv[2] = path.join(dir, 'out'); await import('../practice/build.js');
+  const page = readFileSync(path.join(dir, 'out', 'index.html'), 'utf8');
+  assert.ok(page.indexOf('early.js') < page.indexOf('class="character"') && page.indexOf('class="character"') < page.indexOf('src="app.js"'));
+  assert.match(readFileSync(path.join(dir, 'out', 'style.css'), 'utf8'), /\.robot:not\(\.here\) svg \{ visibility: hidden; \}/);
+  assert.doesNotMatch(page, /class="robot here/);
+});

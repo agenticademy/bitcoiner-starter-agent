@@ -5,7 +5,7 @@ import { framed, setSites, tellWaiting } from './site.js';
 
 const box = $('#connect'), { sites, allowed } = await api('/api/site'), name = sites.map((s) => new URL(s).host).join(' and ');
 setSites(sites);
-const show = (...parts) => box.replaceChildren(el('img', { src: '/robot.svg', alt: '', width: 64, height: 64 }), ...parts.flat().filter(Boolean));
+const show = (...parts) => box.replaceChildren(!framed && el('img', { src: '/robot.svg', alt: '', width: 64, height: 64 }) || '', ...parts.flat().filter(Boolean));
 const set = (allow) => async (e) => { e.currentTarget.disabled = true; try { await api('/api/site', { allow }); allow ? done() : ask(); } catch (err) { box.append(alertBox(err)); } };
 
 function ask() {

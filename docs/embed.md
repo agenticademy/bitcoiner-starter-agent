@@ -37,7 +37,7 @@ About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest i
 
 ## A character of the site
 
-The site may put its own character where the robot is: the page `/embed/bitcoiner-agent`, in a square, transparent frame over the ring at the center, 200 to 240 px wide, or smaller during a chat. Clicks go through it to the robot's button. If that page does not exist or does not answer, the robot stays.
+The site may put its own character where the robot is: the page `/embed/bitcoiner-agent`, in a square, transparent frame over the ring at the center, 200 to 240 px wide, or smaller during a chat. Clicks go through it to the robot's button. The ring stays empty until that page says it is ready. The robot comes in only if it does not: after a few seconds when the page does not exist, or 10 seconds at most on a slow connection. So the sooner it sends `ready`, the better: from an inline script right after the drawing, not after a framework has started. The practice page has the frame in its HTML, so the character loads at the same time as the dashboard.
 
 Two pages show it: the practice dashboard, from the site's own origin, and the visitor's own dashboard, from `http://localhost:2009`. So it:
 
