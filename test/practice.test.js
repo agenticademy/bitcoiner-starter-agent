@@ -67,6 +67,7 @@ test('the page starts with an empty ring, and the character loads first', async 
   process.argv[2] = path.join(dir, 'out'); await import('../practice/build.js');
   const page = readFileSync(path.join(dir, 'out', 'index.html'), 'utf8');
   assert.ok(page.indexOf('early.js') < page.indexOf('class="character"') && page.indexOf('class="character"') < page.indexOf('src="app.js"'));
-  assert.match(readFileSync(path.join(dir, 'out', 'style.css'), 'utf8'), /\.robot:not\(\.here\) svg \{ visibility: hidden; \}/);
+  assert.match(page, /<svg viewBox="0 0 64 64" aria-hidden="true" visibility="hidden">/);
+  assert.match(readFileSync(path.join(dir, 'out', 'style.css'), 'utf8'), /\.robot\.here svg \{ visibility: visible; \}/);
   assert.doesNotMatch(page, /class="robot here/);
 });
