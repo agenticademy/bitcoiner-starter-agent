@@ -25,6 +25,13 @@ async function say(text, t = `t${++thread}`, extra = {}) {
 test('nothing in the bundle asks for Node.js', () => {
   for (const f of readdirSync(out, { recursive: true }).filter((x) => x.endsWith('.mjs'))) assert.doesNotMatch(readFileSync(path.join(out, f), 'utf8'), /^import .*from "node:/m, f);
 });
+test('the page learns which node each step and each question is about, to open its card', async () => {
+  const height = await say('Which block is signet at?');
+  assert.deepEqual(height.tools, ['call_method'], 'the example the page suggests works');
+  assert.equal(height.list.find((e) => e.type === 'tool').args.node, 'btc-signet');
+  const wipe = await say('Delete the bitcoin regtest data');
+  assert.equal(wipe.list.find((e) => e.type === 'approval').asks[0].node, 'btc-regtest');
+});
 test('it shows every node, and says it is made up', async () => {
   const s = await get('/api/status');
   assert.equal(s.nodes.length, 13);
@@ -67,7 +74,5 @@ test('the page starts with an empty ring, and the character loads first', async 
   process.argv[2] = path.join(dir, 'out'); await import('../practice/build.js');
   const page = readFileSync(path.join(dir, 'out', 'index.html'), 'utf8');
   assert.ok(page.indexOf('early.js') < page.indexOf('class="character"') && page.indexOf('class="character"') < page.indexOf('src="app.js"'));
-  assert.match(page, /<svg viewBox="0 0 64 64" aria-hidden="true" visibility="hidden">/);
-  assert.match(readFileSync(path.join(dir, 'out', 'style.css'), 'utf8'), /\.robot\.here svg \{ visibility: visible; \}/);
-  assert.doesNotMatch(page, /class="robot here/);
+  assert.match(page, /<button id="agent"[^>]*><\/button>/, 'nothing is drawn inside the ring');
 });

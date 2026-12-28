@@ -37,7 +37,7 @@ About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest i
 
 ## A character of the site
 
-The site may put its own character where the robot is: the page `/embed/bitcoiner-agent`, in a square, transparent frame over the ring at the center, 200 to 240 px wide, or smaller during a chat. Clicks go through it to the robot's button. The ring stays empty until that page says it is ready. The robot comes in only if it does not: after a few seconds when the page does not exist, or 10 seconds at most on a slow connection. So the sooner it sends `ready`, the better: from an inline script right after the drawing, not after a framework has started. The practice page has the frame in its HTML, so the character loads at the same time as the dashboard.
+This repo has no character of its own: in your own tab, the ring is empty. The site may put its character inside it: the page `/embed/bitcoiner-agent`, in a square, transparent frame over the ring at the center, 200 to 240 px wide, or smaller during a chat. Clicks go through it to the agent's button. The ring stays empty until that page says it is ready, so the sooner it sends `ready`, the better: from an inline script right after the drawing, not after a framework has started. The practice page has the frame in its HTML, so the character loads at the same time as the dashboard.
 
 Two pages show it: the practice dashboard, from the site's own origin, and the visitor's own dashboard, from `http://localhost:2009`. So it:
 
@@ -56,7 +56,7 @@ It then gets these, each with `from: 'bitcoiner-starter-agent', v: 1`:
 | Message | When |
 |---|---|
 | `{ type: 'mood', mood }` | The mood changes, and once at the start: `idle`, `asleep` (no model yet), `thinking`, `working`, `asking` (it waits for a yes), `guiding` (it is explaining a step of the installation, in the bubble right below it) |
-| `{ type: 'look', node, why, x, y }` | The visitor points at a node or moves the keyboard to it (`why: 'pointer'`), or the agent works on it (`why: 'agent'`). `x` and `y` go from the middle of the character to the middle of the node's card, in CSS pixels, right and down |
+| `{ type: 'look', node, why, x, y }` | The visitor points at a node or moves the keyboard to it (`why: 'pointer'`), or the agent works on it (`why: 'agent'`). `x` and `y` go from the middle of the character to the top line of the node's card, in CSS pixels, right and down |
 | `{ type: 'look', node: 'step', why: 'agent', x, y }` | A new step of the installation appeared. `x` and `y` point at the bubble |
 | `{ type: 'look', node: null }` | The pointer left the nodes |
 | `{ type: 'react', name }` | A short reaction: `done`, `error`, or `no` (someone pasted a secret) |

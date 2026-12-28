@@ -1,9 +1,10 @@
 // The agent at the center: its moods, the conversation, and the approvals it waits for.
 import { $, api, copyButton, el, markdown, num, ownTabLink } from './ui.js';
 import { MODE, framed, practice, server } from './site.js';
-import { look, mood as show, react } from './character.js';
+import { mood as show, react } from './character.js';
+import { rest, workOn } from './focus.js';
 
-const robot = $('#robot'), log = $('#log'), mood = $('#mood'), text = $('#text'), center = $('#center');
+const agent = $('#agent'), log = $('#log'), mood = $('#mood'), text = $('#text'), center = $('#center');
 let deps = {}, status = null, sending = null;
 let thread = crypto.randomUUID();
 try { thread = (sessionStorage.thread ||= thread); } catch { /* a browser may refuse storage inside another site */ }
@@ -11,7 +12,7 @@ try { thread = (sessionStorage.thread ||= thread); } catch { /* a browser may re
 export function initAgent(d) {
   deps = d;
   if (practice) text.placeholder = 'Ask the practice agent';
-  robot.addEventListener('click', () => (talks() ? text.focus() : deps.openModel()));
+  agent.addEventListener('click', () => (talks() ? text.focus() : deps.openModel()));
   $('#chat').addEventListener('submit', (e) => { e.preventDefault(); if (sending) sending.abort(); else say(text.value); });
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!sending) say(text.value); } });
   text.addEventListener('input', grow);
@@ -21,7 +22,7 @@ const grow = () => { text.style.height = 'auto'; text.style.height = `${Math.min
 /** The agent is there to talk to: with a model, or in the practice version, which knows some requests without one. */
 const talks = () => practice || status?.model.active;
 const MOODS = { '': 'idle', acting: 'working' };
-function setMood(name, words) { for (const c of ['thinking', 'acting', 'asking', 'asleep']) robot.classList.toggle(c, c === name); mood.textContent = words; show(MOODS[name] || name); }
+function setMood(name, words) { for (const c of ['thinking', 'acting', 'asking', 'asleep']) agent.classList.toggle(c, c === name); mood.textContent = words; show(MOODS[name] || name); }
 export function setAgentStatus(s) {
   status = s;
   if (sending || $('#asks').children.length) return;
@@ -103,13 +104,16 @@ async function turn(body, mine) {
   clearTimeout(slow);
   if (sending === ctl) sending = null;
   $('#send').textContent = 'Send'; $('#send').classList.add('primary');
-  if (paused) setMood('asking', 'I need your yes before I go on.');
-  else setAgentStatus(status);
+  if (paused) setMood('asking', 'I need your yes before I go on.'); // and the node it asks about stays lit
+  else { setAgentStatus(status); rest(); }
   document.dispatchEvent(new Event('visibilitychange')); // refresh the cards now
 }
 
+/** Mining is always on the practice node, so that tool does not name it. */
+const nodeOf = (tool, args) => args?.node || (tool === 'mine_practice_blocks' ? 'btc-regtest' : null);
 function showStep(steps, e) {
-  if (e.args?.node) look(e.args.node, 'agent');
+  const node = nodeOf(e.name, e.args);
+  if (node) workOn(node);
   if (e.status === 'failed') react('error');
   let d = steps.get(e.id);
   if (!d) { d = add(el('details.did', el('summary', ''))); steps.set(e.id, d); }
@@ -153,6 +157,8 @@ function askCard(a, onAnswer, cls = '') {
 }
 /** The dashboard's own agent asks: one card per risky call, then the turn goes on with every answer. */
 function askHere(asks) {
+  const about = asks.map((a) => nodeOf(a.tool, a)).find(Boolean);
+  if (about) workOn(about);
   const decisions = {};
   $('#asks').append(...asks.map((a) => askCard(a, (v) => {
     decisions[a.id] = v;
@@ -178,4 +184,5 @@ export function showExternal(e) {
   if (e.status === 'running') setMood('acting', `${e.from}: ${e.label.toLowerCase()}`);
   else if (!sending) setMood('', `${e.from} is connected. Ask it about your nodes.`);
   showStep(outside, e);
+  if (e.status !== 'running' && !sending) rest(6000);
 }

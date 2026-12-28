@@ -4,6 +4,7 @@ import { initAgent, setAgentStatus, showApprovals, showDraft, showExternal, talk
 import { openModel, updateModel } from './model.js';
 import { walletButtons } from './wallet.js';
 import { startCharacter } from './character.js';
+import { dress, press } from './focus.js';
 import { framed, practice, server, setSites, tellReady } from './site.js';
 
 export let status = null;
@@ -32,7 +33,7 @@ const BODY = {
     el('p.height', num(n.localSat + n.onchainSat), el('small', `sats${n.network === 'mainnet' ? '' : ' of play money'}`)),
     el('dl.facts', fact('In channels', sats(n.localSat)), fact('On-chain', `${sats(n.onchainSat)}${n.onchainPendingSat ? ` (+${num(n.onchainPendingSat)} waiting)` : ''}`), fact('Can receive', sats(n.remoteSat)), fact('Channels', `${n.channels} open${n.channelsPending ? `, ${n.channelsPending} opening` : ''}`), fact('Block', `${num(n.height)}${n.nodeHeight ? ` of ${num(n.nodeHeight)}` : ''}`), fact('Peers', n.peers), fact('Software', n.version)),
     !n.connected && !n.channels && !n.channelsPending && el('p.note', 'No channels yet. Add coins with Receive, then open a channel.'),
-    n.connected ? el('p.note', 'You connected this node, so I only look at it. Pay from its own wallet.') : walletButtons(n),
+    n.connected && el('p.note', 'You connected this node, so I only look at it. Pay from its own wallet.'),
   ],
   ord: (n) => n.height !== undefined && [
     el('p.height', num(n.height), el('small', n.nodeHeight ? `of ${num(n.nodeHeight)} blocks indexed` : 'blocks indexed')),
@@ -42,34 +43,52 @@ const BODY = {
   nostr: (n) => n.name && [el('dl.facts', fact('Name', n.name), !n.connected && fact('Address', `ws://localhost:${n.port}`), fact('Supports NIPs', n.nips?.join(', ')), fact('Software', n.version))],
 };
 
+/** The one number that says how a node is doing, for a closed card. */
+const FIGURE = {
+  bitcoin: (n) => n.blocks !== undefined && num(n.blocks),
+  lightning: (n) => n.height !== undefined && [num(n.localSat + n.onchainSat), el('small', ' sats')],
+  ord: (n) => n.height !== undefined && num(n.height),
+  nostr: () => false,
+};
+const URGENT = ['attention', 'error', 'wallet'];
+/** The line that always shows: name, and either its number or, when it is not fine, what is up with it. */
+function head(n, badge) {
+  const m = n.state === 'off' && catalog.nodes.find((x) => x.id === n.id).modes[n.mode];
+  const cut = n.label.lastIndexOf(' ') + 1, part = n.state === 'syncing' && n.progress ? ` ${Math.floor(n.progress * 100)}%` : '';
+  const figure = m ? (n.hasData ? 'data kept' : `${m.estimate ? 'about ' : ''}${gb(n.sizeGB)}`) : n.state === 'ok' && FIGURE[n.kind](n);
+  return el('button.head', { type: 'button', 'aria-controls': `more-${n.id}`, onclick: () => press(n.id) },
+    el('span.name', el('span.kind', n.label.slice(0, cut)), n.label.slice(cut)), badge,
+    figure && el('span.figure', figure),
+    el(`span.state${URGENT.includes(n.state) ? '.urgent' : n.state === 'ok' && figure ? '.fine' : ''}`, el('span', stateText(n) + part)));
+}
+
 function card(n) {
   const act = (tool, label, cls = '') => el(`button${cls}`, { onclick: (e) => action(tool, { node: n.id }, e.currentTarget) }, label);
-  const real = n.network === 'mainnet' && n.kind === 'lightning';
+  const menu = () => el('button.quiet.menu', { 'aria-label': `More for ${n.label}`, onclick: () => options(n) }, '⋯');
+  const make = (badge, beside, body, buttons) => el(`article.card.s-${n.state}`, { id: `card-${n.id}` },
+    el('div.top', head(n, badge), beside),
+    el('div.more', { id: `more-${n.id}` }, el('div.inside', el('div.body', body), el('div.actions', buttons))));
+
   if (n.state === 'off') {
     const m = catalog.nodes.find((x) => x.id === n.id).modes[n.mode];
-    return el(`article.card.idle.s-off`, { id: `card-${n.id}` },
-      el('p.name', n.label), el('p.note', `${n.hasData ? 'Stopped, data kept' : `${m.estimate ? 'about ' : ''}${gb(n.sizeGB)}, ${lower(n.modeLabel)}`}`),
-      el('div.actions', el('button', { onclick: (e) => startFlow(n, e.currentTarget) }, 'Start'), el('button.quiet', { 'aria-label': `More for ${n.label}`, onclick: () => options(n) }, '⋯')));
+    return make(null, el('button.small-start', { 'aria-label': `Start ${n.label}`, onclick: (e) => startFlow(n, e.currentTarget) }, 'Start'), el('p.note', n.hasData ? 'Stopped. Its data is kept.' : `Needs ${m.estimate ? 'about ' : ''}${gb(n.sizeGB)}, ${lower(n.modeLabel)}.`), [menu()]);
   }
   if (n.connected) {
-    return el(`article.card.s-${n.state}`, { id: `card-${n.id}` },
-      el('div.top', el('p.name', n.label, el('span.yours', 'yours')), el('span.state', stateText(n))),
-      BODY[n.kind](n), n.note && el('p.note', n.note), el('p.note', `Connected at ${n.connected}`),
-      el('div.actions', el('button', { onclick: () => methods(n) }, 'Methods'), el('button.quiet', { onclick: async () => { await api('/api/disconnect', { node: n.id }); refresh(); } }, 'Disconnect')));
+    return make(el('span.yours', 'yours'), null, [BODY[n.kind](n), n.note && el('p.note', n.note), el('p.note', `Connected at ${n.connected}`)],
+      [el('button', { onclick: () => methods(n) }, 'Methods'), el('button.quiet', { onclick: async () => { await api('/api/disconnect', { node: n.id }); refresh(); } }, 'Disconnect')]);
   }
   const run = n.container === 'running' || n.container === 'restarting';
-  return el(`article.card.s-${n.state}`, { id: `card-${n.id}` },
-    el('div.top', el('p.name', n.label, real && el('span.real', 'real money')), el('span.state', stateText(n))),
-    BODY[n.kind](n),
-    n.note && el('p.note', n.note),
-    n.state === 'wallet' && command(`docker exec -it bitcoiner-${n.id}-1 lncli --network=${n.network} ${n.wallet === 'LOCKED' ? 'unlock' : 'create'}`),
-    n.job && !n.job.done && n.job.line && el('p.note.mono', n.job.line),
-    el('div.actions',
+  return make(n.network === 'mainnet' && n.kind === 'lightning' && el('span.real', 'real money'), null,
+    [BODY[n.kind](n),
+      n.note && el('p.note', n.note),
+      n.state === 'wallet' && command(`docker exec -it bitcoiner-${n.id}-1 lncli --network=${n.network} ${n.wallet === 'LOCKED' ? 'unlock' : 'create'}`),
+      n.job && !n.job.done && n.job.line && el('p.note.mono', n.job.line)],
+    [n.kind === 'lightning' && n.height !== undefined && walletButtons(n),
       n.state === 'starting' || n.state === 'stopping' ? null : run ? act('stop_node', 'Stop') : act('start_node', 'Start'),
       n.id === 'btc-regtest' && n.state === 'ok' && el('button', { onclick: (e) => action('mine_practice_blocks', { count: n.blocks < 101 ? 101 : 1 }, e.currentTarget) }, n.blocks < 101 ? 'Mine 101 blocks' : 'Mine a block'),
       n.kind === 'ord' && n.height !== undefined && !practice && el('a.button', { href: `http://localhost:${n.port}`, target: '_blank', rel: 'noopener' }, 'Open explorer'),
       n.state === 'error' && el('button', { onclick: () => talkingAbout(`What is wrong with ${n.id}, and how do I fix it?`) }, 'Ask the agent'),
-      el('button.quiet.menu', { 'aria-label': `More for ${n.label}`, onclick: () => options(n) }, '⋯')));
+      menu()]);
 }
 
 // Cards are redrawn only when their data changed, so a click or a text selection survives a refresh.
@@ -78,16 +97,19 @@ function drawSide(id) {
   const side = $(`#${id}`);
   for (const kind of SIDES[id]) {
     let group = $(`#group-${kind}`);
-    if (!group) { group = el('div.side', { id: `group-${kind}` }, el('h2', INFO[kind], el('span', catalog.kinds[kind].about))); side.append(group); }
+    if (!group) { group = el('div.group', { id: `group-${kind}` }, el('h2', INFO[kind], el('span', catalog.kinds[kind].about))); side.append(group); }
     // Running nodes first, in catalog order within each half.
     const list = status.nodes.filter((n) => n.kind === kind).sort((a, b) => (a.state === 'off') - (b.state === 'off'));
     for (const [i, n] of list.entries()) {
       const key = JSON.stringify([n.state === 'off' ? { ...n, startedAt: 0 } : { ...n, uptime: 0, tipAge: Math.floor((n.tipAge || 0) / 60) }, i]);
       const old = $(`#card-${n.id}`);
       if (drawn.get(n.id) === key && old) continue;
-      const fresh = card(n);
-      if (old) old.remove();
+      const fresh = card(n), held = old?.querySelector('.head') === document.activeElement, read = old?.querySelector('.body').scrollTop;
+      dress(fresh);
+      old?.remove();
       group.insertBefore(fresh, group.children[i + 1] || null);
+      if (held) fresh.querySelector('.head').focus({ preventScroll: true });
+      if (read) fresh.querySelector('.body').scrollTop = read;
       drawn.set(n.id, key);
     }
   }
@@ -104,12 +126,12 @@ function drawRing() {
       p.setAttribute('d', `M${at(i * step + gap / 2)}A112 112 0 0 1 ${at((i + 1) * step - gap / 2)}`);
       p.dataset.node = n.id; p.setAttribute('tabindex', '0'); p.setAttribute('role', 'button');
       const title = document.createElementNS('http://www.w3.org/2000/svg', 'title'); p.append(title);
-      const go = () => { const c = $(`#card-${n.id}`); c.scrollIntoView({ block: 'center', behavior: 'smooth' }); c.classList.add('lit'); setTimeout(() => c.classList.remove('lit'), 1600); };
+      const go = () => press(n.id, true);
       p.addEventListener('click', go); p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
       return p;
     }));
   }
-  list.forEach((n, i) => { const p = svg.children[i], text = `${n.label}: ${stateText(n)}`; p.setAttribute('class', `s-${n.state}`); p.setAttribute('aria-label', text); p.firstChild.textContent = text; });
+  list.forEach((n, i) => { const p = svg.children[i], text = `${n.label}: ${stateText(n)}`; p.setAttribute('class', `s-${n.state}${p.classList.contains('lit') ? ' lit' : ''}`); p.setAttribute('aria-label', text); p.firstChild.textContent = text; });
 }
 
 // ---------------------------------------------------------------- top of the page

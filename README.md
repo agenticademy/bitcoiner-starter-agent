@@ -2,7 +2,7 @@
 
 Run your own Bitcoin, Lightning, ord and Nostr nodes on your computer, with an agent at the center of the dashboard that sets them up with you.
 
-![The dashboard, with the agent at its center](docs/dashboard.png)
+![The dashboard: every node in one line, and the one the agent works on is open](docs/dashboard.png)
 
 You open one page. It looks at your computer, tells you the next step (installing Docker, for example), and starts the nodes that fit your storage. Add a model and you can ask for things in your own words: "what can my computer run?", "start a signet node", "why does ord show an error?".
 
@@ -59,6 +59,8 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 **Networks.** Mainnet is real money. Testnet4 and signet are public test networks with free coins. Regtest is a private practice network that lives only on your computer.
 
+**The cards.** Every node is one line at the side, so you see them all at once. The one the agent works on opens and lights up. Press any other to open it yourself. A **!** marks a node that needs you or has a problem.
+
 **Nodes you already run.** Press **Find my nodes** at the top. It looks for Bitcoin Core, LND, ord and Nostr relays, run natively or in Docker, and **Connect all** puts each on the card of its network. It looks on this computer, or on another one you reach with `ssh`: write it as you do there, like `you@mac-mini.local`. The dashboard only looks at these nodes: it never starts, stops, changes or spends from them, and never publishes to a relay. For LND it takes only `readonly.macaroon`, and refuses one that can spend. For a node it does not find, press **⋯** on its card and **Connect one I already run**. Umbrel and Start9 should work that way, though we have not tried those two. You do not need Docker for any of this. [How it looks](docs/find-nodes.md).
 
 **Storage.** A full mainnet node takes about 1 TB, so plan a 2 TB SSD. A pruned one checks everything and takes about 27 GB, but ord cannot use it. Each test network takes 30 to 40 GB. [All sizes and their sources](docs/storage.md).
@@ -87,7 +89,7 @@ These locks do not depend on the model behaving well:
 
 6. **Your addresses and amounts only.** In the chat, a transaction can pay only to an address, and only an amount, that you wrote there. One that comes from a log, a page or the model's own mind is refused. For a coding tool, whose chat the dashboard cannot see, the page shows you the addresses first and waits for your yes. Then the dashboard checks that what the node built pays exactly what was asked. The answer in the chat is written from that checked transaction and not by the model, and fee rates and amounts reach the model already in sats, because small models get the zeros wrong.
 
-It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Press **⋯** and then **Methods** on a card to browse them.
+It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Open a card, then press **⋯** and **Methods** to browse them.
 
 ## Real money
 
@@ -121,7 +123,7 @@ If you already changed a mode or port in the dashboard, add `--env-file data/nod
 
 ## When something fails
 
-- **A card says Problem:** it also says why and what to do. Press **Ask the agent**, or **⋯** and **Read its log**.
+- **A card says Problem:** open it. It says why and what to do. Press **Ask the agent**, or **⋯** and **Read its log**.
 - **You already run nodes:** if a port is taken, the new node uses the next free one and says so. Nodes you run elsewhere are not touched. To see one here, [connect it](#the-nodes).
 - **Port 2009 is taken:** `PORT=2010 sh start.sh`
 - **Docker's disk is full:** Docker Desktop, Settings, Resources, Disk usage limit.
