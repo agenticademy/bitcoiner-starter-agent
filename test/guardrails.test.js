@@ -34,8 +34,8 @@ test('mainnet Bitcoin runs with no wallet', () => {
   assert.match(/btc-mainnet:[\s\S]+?volumes/.exec(compose)[0], /-chain=main -disablewallet=1/);
   assert.ok(!nodeArgs(nodeById('btc-mainnet')).some((a) => /wallet/.test(a)));
 });
-test('no tool takes a password, seed or destination', () => {
-  for (const t of TOOLS) assert.ok(!Object.keys(t.input.shape).some((k) => /pass|seed|key|address|amount|invoice/.test(k)), t.name);
+test('no tool takes a password, seed or destination, except the one that builds a transaction for the user to sign', () => {
+  for (const t of TOOLS.filter((x) => x.name !== 'build_transaction')) assert.ok(!Object.keys(t.input.shape).some((k) => /pass|seed|key|address|amount|invoice/.test(k)), t.name);
 });
 
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';

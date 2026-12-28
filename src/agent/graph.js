@@ -50,6 +50,8 @@ const CORRECTION = '(Note from the dashboard, not from the user.) You called no 
 
 export const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
 const isUser = (m) => m.getType() === 'human' && m.name !== 'dashboard';
+/** All that the user wrote, so that code can tell an address of theirs from one the model came up with. */
+const saidBy = (messages) => messages.filter(isUser).map((m) => withoutSetup(textOf(m))).join('\n');
 const keyOf = (c) => `${c.name} ${JSON.stringify(c.args || {})}`;
 
 /** What the model sees: recent messages only, one setup block (the newest), and old tool results cut short. */
@@ -86,7 +88,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
     const calls = state.messages.at(-1).tool_calls;
     const asks = [];
     for (const c of calls) {
-      const p = await check(c.name, c.args, { framed: config.configurable?.framed });
+      const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: saidBy(state.messages) });
       if (p.ask) asks.push({ id: c.id, tool: c.name, ...p.ask });
     }
     if (!asks.length) return { decisions: {} };
@@ -111,7 +113,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
       else if (state.decisions[c.id] === 'no') result = { ok: false, text: 'The user said no. Do not try again. Ask what they would like instead.' };
       else {
         say('running');
-        const p = await check(c.name, c.args, { framed: config.configurable?.framed });
+        const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: saidBy(state.messages) });
         // Things may have changed while the user was deciding, so an unapproved risk still stops here.
         if (p.error) result = { ok: false, text: p.error };
         else if (p.ask && state.decisions[c.id] !== 'yes') result = { ok: false, text: 'This needs the approval of the user, and they have not given it.' };

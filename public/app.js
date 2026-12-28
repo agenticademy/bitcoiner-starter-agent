@@ -1,6 +1,6 @@
 // The page: node cards around the agent, refreshed every few seconds.
 import { $, ago, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, gb, lasts, num, openDialog, ownTabLink, sats, setDialog, stepper } from './ui.js';
-import { initAgent, setAgentStatus, showApprovals, showExternal, talkingAbout } from './agent.js';
+import { initAgent, setAgentStatus, showApprovals, showDraft, showExternal, talkingAbout } from './agent.js';
 import { openModel, updateModel } from './model.js';
 import { walletButtons } from './wallet.js';
 import { startCharacter } from './character.js';
@@ -39,7 +39,7 @@ const BODY = {
     n.behind > 2 && progress(n, `${((n.progress || 0) * 100).toFixed(1)}% indexed`, n.etaSeconds ? `about ${lasts(n.etaSeconds)} left` : `${num(n.behind)} to go`),
     el('dl.facts', fact('Inscriptions', num(n.inscriptions)), fact('Runes', num(n.runes)), fact('Indexes', Object.entries(n.indexes).filter(([, on]) => on).map(([k]) => k).join(', ')), fact('Software', n.version)),
   ],
-  nostr: (n) => n.name && [el('dl.facts', fact('Name', n.name), fact('Address', `ws://localhost:${n.port}`), fact('Supports NIPs', n.nips?.join(', ')), fact('Software', n.version))],
+  nostr: (n) => n.name && [el('dl.facts', fact('Name', n.name), !n.connected && fact('Address', `ws://localhost:${n.port}`), fact('Supports NIPs', n.nips?.join(', ')), fact('Software', n.version))],
 };
 
 function card(n) {
@@ -145,7 +145,7 @@ function drawNext() {
       n.button && el('a.button.primary', { href: n.button.url, target: '_blank', rel: 'noopener' }, n.button.label),
       n.docs && n.docs !== n.button?.url && el('a.button', { href: n.docs, target: '_blank', rel: 'noopener' }, n.docsLabel || 'Official guide'),
       n.action && el('button.primary', { onclick: (e) => action(n.action.do, n.action.args || {}, e.currentTarget) }, n.action.label),
-      n.connect && el('button', { onclick: () => connectOwn() }, 'I already run a node'),
+      n.connect && el('button', { onclick: () => findDialog() }, 'I already run a node'),
       n.model && el('button.primary', { onclick: () => openModel() }, 'Add a model'),
       n.ask && el('button', { onclick: () => (/what (else )?can this computer run/i.test(n.ask) && !status.model.active ? planDialog() : talkingAbout(n.ask)) }, /run\?/.test(n.ask) ? 'See what fits' : 'Ask the agent')),
   ].filter(Boolean));
@@ -200,26 +200,63 @@ function options(n) {
   openDialog(n.label, [
     el('div.actions', el('button', { onclick: () => showLog(n) }, 'Read its log'), el('button', { onclick: () => methods(n) }, 'Methods'),
       n.container === 'running' && el('button', { onclick: () => { closeDialog(); action('restart_node', { node: n.id }); } }, 'Restart'),
-      n.state === 'off' && !practice && ['bitcoin', 'lightning'].includes(n.kind) && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
+      n.state === 'off' && !practice && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
       n.hasData && el('button', { onclick: () => { closeDialog(); action('delete_node_data', { node: n.id }); } }, 'Delete its data')),
     ...rows, el('p.muted.small', `Service ${n.id} in docker/compose.yml. A running node restarts to use a new setting.`), spot]);
 }
 
-/** Connects a node the user already runs, on this computer or their home network, to look at it. */
+const LOOKS = 'I only look at them: I never start, stop, change or spend from them, and I never publish to a relay.';
+const FOUND = { free: 'Ready to connect', connected: 'Already connected', other: 'Its card shows another one now', busy: 'Left out: its card shows the one that runs in this dashboard', twice: 'Left out: a second one for the same card' };
+
+/** One action for every node the user already runs, here or on one other computer. */
+function findDialog() {
+  const spot = el('div'), host = el('input', { type: 'text', spellcheck: false, autocomplete: 'off', autocapitalize: 'off', placeholder: 'you@mac-mini.local' });
+  const look = (there) => (e) => busy(e.currentTarget, 'Looking', async () => {
+    if (there && !host.value.trim()) throw new Error('Write the user name and the computer, as you do after ssh.');
+    showFound(spot, await api('/api/find', { host: there ? host.value.trim() : '' }), there ? 'there' : 'on this computer');
+  }, spot);
+  const there = el('button', { onclick: look(true) }, 'Look there');
+  host.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); there.click(); } });
+  openDialog('Find my nodes', [
+    el('p', `I look for Bitcoin Core, LND, ord and Nostr relays that already run, and connect them in one go. ${LOOKS}`),
+    el('div.end', { style: 'justify-content:flex-start' }, el('button.primary', { onclick: look(false) }, 'Look on this computer')),
+    el('div.row', el('label.field', 'On another computer that you reach with ssh', host), there),
+    el('p.muted.small', 'I use the SSH key you already have, never a password, and I only read there: which nodes run, their settings, and the credentials made for reading. Keep that computer on, and its nodes stay on your cards.'),
+    spot, el('div.end', el('button.quiet', { onclick: () => connectOwn() }, 'Fill one in by hand'))]);
+}
+function showFound(spot, r, where) {
+  const count = (state) => r.nodes.filter((n) => n.state === state).length, others = count('other'), swap = el('input', { type: 'checkbox', onchange: () => draw() });
+  const go = el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Connecting', async () => { await api('/api/find/connect', { id: r.id, replace: swap.checked }); closeDialog(); refresh(); }, error) }), error = el('div');
+  const draw = () => { const n = count('free') + (swap.checked ? others : 0); go.textContent = n === 1 ? 'Connect it' : `Connect all ${n}`; go.hidden = !n; };
+  draw();
+  spot.replaceChildren(el('div', { style: 'display:grid;gap:12px', role: 'status' },
+    el('b', r.nodes.length ? `I found ${r.nodes.length === 1 ? 'one' : r.nodes.length} ${where}` : `I found no running node ${where}`),
+    r.nodes.length ? el('ul.found', r.nodes.map((n) => el('li', el('span', el('b', n.label), el('span.muted', ` ${n.place}`)), el(`span.${n.state === 'free' ? 'ready' : 'off'}`, FOUND[n.state])))) : '',
+    r.missed.length ? el('div', el('p.muted.small', 'I also saw these, but could not use them:'), el('ul.small', r.missed.map((m) => el('li', `${m.what}: ${m.why}`)))) : '',
+    others ? el('label.check', swap, el('span', others === 1 ? 'Also move that other card to this one' : `Also move those ${others} other cards to these ones`)) : '',
+    error, el('div.end', go)));
+}
+
+/** Connects one node by its address, on this computer or their home network. */
 function connectOwn(n = status.nodes.find((x) => x.id === 'btc-mainnet')) {
-  const spot = el('div'), bitcoin = n.kind === 'bitcoin', free = status.nodes.filter((x) => ['bitcoin', 'lightning'].includes(x.kind) && x.state === 'off');
-  const url = el('input', { type: 'text', spellcheck: false, value: bitcoin ? `127.0.0.1:${catalog.nodes.find((x) => x.id === n.id).port}` : '127.0.0.1:8080' });
+  const spot = el('div'), { kind } = n, free = status.nodes.filter((x) => x.state === 'off');
+  const url = el('input', { type: 'text', spellcheck: false, value: `127.0.0.1:${kind === 'lightning' ? 8080 : catalog.nodes.find((x) => x.id === n.id).port}` });
   const user = el('input', { type: 'text', autocomplete: 'off', spellcheck: false }), password = el('input', { type: 'password', autocomplete: 'off' }), macaroon = el('input', { type: 'password', autocomplete: 'off', placeholder: '0201036c6e64...' });
   const go = (found) => (e) => busy(e.currentTarget, 'Trying it', async () => { await api('/api/connect', { node: n.id, url: url.value.trim(), found, user: user.value, password: password.value, macaroon: macaroon.value }); closeDialog(); refresh(); }, spot);
+  const way = {
+    bitcoin: ['Address of its RPC', 'I read its .cookie file.', () => [el('label.field', 'RPC user name', user), el('label.field', 'RPC password', password)]],
+    lightning: ['Address of its REST port', 'I read its readonly.macaroon.', () => [el('label.field', 'readonly.macaroon, as hex', macaroon), command('od -An -tx1 -v readonly.macaroon | tr -d " \\n"'), el('p.muted.small', 'Run that on its computer, in the folder of readonly.macaroon. Not the admin one: I refuse any macaroon that can spend.')]],
+    ord: ['Address of its web page'], nostr: ['Address of the relay'],
+  }[kind];
   openDialog('Connect a node you already run', [
-    el('p', 'I only look at it: blocks, peers, channels and balances. I never start, stop, change or spend from it.'),
+    el('p', LOOKS), el('div.end', { style: 'justify-content:flex-start' }, el('button', { onclick: findDialog }, 'Find them all for me')),
     el('label.field', 'Which one', el('select', { onchange: (e) => connectOwn(status.nodes.find((x) => x.id === e.target.value)) }, free.map((x) => el('option', { value: x.id, selected: x.id === n.id }, x.label)))),
-    el('label.field', bitcoin ? 'Address of its RPC' : 'Address of its REST port', url),
-    el('div.end', { style: 'justify-content:flex-start' }, el('button.primary', { onclick: go(true) }, 'It runs on this computer'), el('span.muted.small', bitcoin ? 'I read its .cookie file.' : 'I read its readonly.macaroon.')),
-    el('details', el('summary.muted', { style: 'cursor:pointer' }, 'It runs on another computer, or in Umbrel or Start9'), el('div', { style: 'display:grid;gap:10px;margin-top:10px' },
-      bitcoin ? [el('label.field', 'RPC user name', user), el('label.field', 'RPC password', password)] : [el('label.field', 'readonly.macaroon, as hex', macaroon), command('od -An -tx1 -v readonly.macaroon | tr -d " \\n"'), el('p.muted.small', 'Run that on its computer, in the folder of readonly.macaroon. Not the admin one: I refuse any macaroon that can spend.')],
-      el('p.muted.small', 'It is saved in data/secrets.json, which only your user can read, and it is never shown to a model.'),
-      el('div.end', el('button.primary', { onclick: go(false) }, 'Connect')))),
+    el('label.field', way[0], url),
+    ...(way[1] ? [
+      el('div.end', { style: 'justify-content:flex-start' }, el('button.primary', { onclick: go(true) }, 'It runs on this computer'), el('span.muted.small', way[1])),
+      el('details', el('summary.muted', { style: 'cursor:pointer' }, 'It runs on another computer, or in Umbrel or Start9'), el('div', { style: 'display:grid;gap:10px;margin-top:10px' },
+        way[2](), el('p.muted.small', 'It is saved in data/secrets.json, which only your user can read, and it is never shown to a model.'),
+        el('div.end', el('button.primary', { onclick: go(false) }, 'Connect'))))] : [el('div.end', el('button.primary', { onclick: go(false) }, 'Connect'))]),
     spot]);
 }
 
@@ -300,6 +337,8 @@ export async function refresh() {
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 
+$('#find-button').hidden = !!practice;
+$('#find-button').addEventListener('click', findDialog);
 $('#model-button').addEventListener('click', () => openModel());
 catalog = await api('/api/catalog');
 const site = await api('/api/site');
@@ -308,6 +347,7 @@ startCharacter();
 showSite(site.allowed);
 initAgent({ action, planDialog, openModel });
 await refresh();
+if (!practice) for (const d of (await api('/api/drafts')).drafts) if (Date.now() - d.at < 3600_000) showDraft(d); // after a reload
 
 const events = server.events();
 events.onmessage = (m) => {
@@ -315,6 +355,7 @@ events.onmessage = (m) => {
   if (e.type === 'approvals') showApprovals(e.list);
   else if (e.type === 'local') updateModel({ local: e.state });
   else if (e.type === 'model') refresh();
+  else if (e.type === 'draft') showDraft(e.draft);
   else if (e.type === 'site') framed ? location.reload() : showSite(e.allowed);
   else if (e.type === 'tool' || e.type === 'connected') { showExternal(e); if (e.status !== 'running') refresh(); }
 };

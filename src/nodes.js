@@ -3,10 +3,10 @@ import { totalmem } from 'node:os';
 import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, TUNING, hasMode, modeSizeGB, nodeById } from './catalog.js';
 import { getNode, getVersion, setNode, setVersion } from './config.js';
 import { SOURCES, findLatest, newer } from './versions.js';
-import { containers, dockerState, exec, innerDisk, logs, removeData, stop, up, volumes, web } from './docker.js';
+import { containers, dockerState, exec, innerDisk, logs, removeData, stop, up, volumes } from './docker.js';
 import { jobs, startJob } from './jobs.js';
-import { connectionOf } from './connected.js';
-import { bitcoinCli, lncli, relayInfo } from './rpc/index.js';
+import { connectionOf, placeOf } from './connected.js';
+import { bitcoinCli, lncli, page, relayInfo } from './rpc/index.js';
 import { gb, nextFreePort, nodeSpace, portFree, systemInfo } from './system.js';
 
 export const modeOf = (node) => (hasMode(node, getNode(node.id).mode) ? getNode(node.id).mode : node.defaultMode);
@@ -87,25 +87,25 @@ async function readLightning(node, all) {
 async function readOrd(node, all) {
   let s;
   try {
-    const r = await web(portOf(node), 'status', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    const r = await page(node, 'status', { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
     s = await r.json();
-  } catch { return { state: 'starting', note: 'ord opens its page once the first blocks are indexed.' }; }
-  const nodeHeight = all[node.needs]?.blocks ?? null, height = s.height ?? 0;
-  const lag = nodeHeight === null ? null : nodeHeight - height;
+  } catch (e) { if (connectionOf(node.id)) throw e; return { state: 'starting', note: 'ord opens its page once the first blocks are indexed.' }; }
+  const own = connectionOf(node.id), nodeHeight = all[node.needs]?.blocks ?? null, height = s.height ?? 0;
+  const lag = nodeHeight === null ? (own ? 0 : null) : nodeHeight - height; // the Bitcoin node behind a connected ord may not be here
   return {
     state: s.unrecoverably_reorged ? 'error' : lag === null ? 'attention' : lag > 2 ? 'syncing' : 'ok',
     note: s.unrecoverably_reorged ? 'ord stopped after a deep chain reorganization. Its index must be rebuilt: delete its data and start it again.' : lag === null ? `Its Bitcoin node, ${node.needs}, is not answering.` : '',
     height, nodeHeight, behind: lag, progress: nodeHeight ? Math.min(height / nodeHeight, 1) : null, etaSeconds: lag > 2 ? eta(node.id, height / nodeHeight) : null,
     inscriptions: s.inscriptions, cursed: s.cursed_inscriptions, runes: s.runes, uptime: s.uptime?.secs,
-    indexes: { inscriptions: s.inscription_index, runes: s.rune_index, addresses: s.address_index, sats: s.sat_index }, version: `ord ${getVersion('ord').version}`,
+    indexes: { inscriptions: s.inscription_index, runes: s.rune_index, addresses: s.address_index, sats: s.sat_index }, version: own ? 'ord' : `ord ${getVersion('ord').version}`,
   };
 }
 
 async function readRelay(node) {
   try {
-    const i = await relayInfo(portOf(node));
-    return { state: 'ok', name: i.name, about: i.description, nips: i.supported_nips, version: `strfry ${i.version}`, limits: i.limitation };
-  } catch { return { state: 'starting', note: 'The relay is starting.' }; }
+    const i = await relayInfo(node), what = connectionOf(node.id) ? /([\w-]+)(\.git)?$/.exec(i.software || '')?.[1] || 'relay' : 'strfry';
+    return { state: 'ok', name: i.name, about: i.description, nips: i.supported_nips, version: `${what} ${i.version || ''}`.trim(), limits: i.limitation };
+  } catch (e) { if (connectionOf(node.id)) throw e; return { state: 'starting', note: 'The relay is starting.' }; }
 }
 /** How much a node's data takes: measured inside its container, and remembered for when it is off. */
 const DATA_DIRS = { bitcoin: '/home/bitcoin/.bitcoin', lightning: '/root/.lnd', ord: '/data', nostr: '/app/strfry-db' };
@@ -139,11 +139,11 @@ export function explainFailure(text) {
 /** A node the user runs outside this dashboard: only looked at. */
 async function readConnected(node, all) {
   const base = {
-    id: node.id, label: node.label, kind: node.kind, network: node.network, connected: new URL(connectionOf(node.id).url).host, mode: 'connected', modeLabel: 'Your own node',
+    id: node.id, label: node.label, kind: node.kind, network: node.network, connected: placeOf(connectionOf(node.id)), mode: 'connected', modeLabel: 'Your own node',
     port: portOf(node), portUse: node.portUse, sizeGB: 0, needs: null, hasData: false, settings: {}, diskBytes: 0, container: null, startedAt: null, job: null,
   };
   try { return { ...base, ...(await READERS[node.kind](node, all)) }; }
-  catch (e) { return { ...base, state: 'attention', note: String(e.message).split('\n').pop().slice(0, 200) }; }
+  catch (e) { const note = String(e.message).split('\n').pop().slice(0, 260); return { ...base, state: 'attention', note: /fetch failed|aborted|timeout/i.test(note) ? `Nothing answers at ${base.connected}.` : note }; }
 }
 
 // ---------------------------------------------------------------- the whole picture

@@ -2,14 +2,15 @@
 // dashboard's agent and, over MCP, the user's own coding tool.
 //
 // needsYes(args) decides if the user must approve first, and returns what to show them. It is code,
-// not the model, that makes this call. Nothing here can spend, or reveal a key: those methods are
-// refused in src/rpc/risk.js and stay with the user.
+// not the model, that makes this call. Nothing here can sign, spend, or reveal a key: those methods are
+// refused in src/rpc/risk.js and stay with the user. build_transaction makes an unsigned one to look at.
 import * as z from 'zod';
 import { KINDS, NODE_IDS, TUNING, nodeById } from '../catalog.js';
 import { GOALS, brief, dockerGuide, plan, planText } from '../advisor.js';
 import { connectionOf } from '../connected.js';
 import { logs, openDocker } from '../docker.js';
 import { NodeError, updateSoftware, updates, changeNode, checkStart, deleteNodeData, explainFailure, forget, minePractice, modeOf, mustFind, restartNode, snapshot, startNode, stopNode } from '../nodes.js';
+import { buildTransaction, draftText } from '../psbt.js';
 import { findSecret, redact } from './secrets.js';
 import { OWN_TAB, OWN_TAB_AGENT } from '../site.js';
 import { RPC, callMethod, methodOf, riskFor, searchMethods, terminalCommand } from '../rpc/index.js';
@@ -166,6 +167,30 @@ export const TOOLS = [
     },
   },
   {
+    name: 'build_transaction', label: 'Building a transaction to sign',
+    about: 'Builds an unsigned Bitcoin transaction (a PSBT) for the user to check and sign in their own wallet, on any network. It never signs or sends. Spends from an address, a public descriptor (single key, multisig or timelock) or named coins. Copy addresses exactly as the user wrote them, and never fill in one they did not give.',
+    input: z.object({
+      node: z.enum(NODE_IDS.filter((id) => id.startsWith('btc-'))).describe('The Bitcoin node of the right network'),
+      pay: z.array(z.object({ address: z.string().max(100), sats: z.number().int().min(1).max(21e14).optional().describe('In sats: 0.001 BTC is 100000. Leave out only to send everything') })).min(1).max(20),
+      from: z.string().max(3000).optional().describe('The address or public descriptor of the user that holds the money'),
+      coins: z.array(z.string().regex(/^[0-9a-f]{64}:\d{1,6}$/i)).max(200).optional().describe('Instead of from: the exact coins, as txid:vout'),
+      change_address: z.string().max(100).optional().describe('Leave out to send the change back to where the money was'),
+      fee_rate: z.number().min(0.1).max(1000).optional().describe('In sats per vbyte. Leave out to use the estimate of the node'),
+      message: z.string().max(80).optional().describe('Public text to write on the chain, only if the user asks'),
+      not_before_block: z.number().int().min(1).max(499999999).optional(),
+      wait_blocks: z.number().int().min(1).max(65535).optional().describe('Only to spend a timelock path with older(n): the n'),
+    }),
+    // An address may only come from the user. One from a log, a page or the model's own memory is refused.
+    guard(a, said) {
+      const flat = (s) => s.replace(/\s+/g, '').toLowerCase(), words = flat(said);
+      const strange = [...a.pay.map((p) => p.address), a.change_address, a.from, ...(a.coins || []).map((c) => c.split(':')[0])].find((x) => x && !words.includes(flat(x)));
+      return strange ? `REFUSED: the user never wrote ${strange.length > 90 ? `${strange.slice(0, 90)}...` : strange} in this chat. Ask them for it, and never guess, shorten or correct one.` : null;
+    },
+    // A coding tool's chat is not here to check, so the user looks at the addresses first.
+    needsYes: async (a, { said, person } = {}) => (said === undefined && !person ? { title: `Build a transaction on ${a.node}?`, detail: `${a.pay.map((p) => `Pays ${p.sats ? `${p.sats.toLocaleString('en-US')} sats` : 'everything'} to ${p.address}.`).join(' ')}${a.change_address ? ` Change goes to ${a.change_address}.` : ''} It is not signed or sent. Say yes only if these addresses are the ones you gave.` } : null),
+    run: async (a) => draftText(await buildTransaction(a)),
+  },
+  {
     name: 'mine_practice_blocks', label: 'Mining practice blocks',
     about: 'Mines blocks on regtest, the private practice network, where coins are play money. to_lightning sends the new coins to the practice Lightning wallet.',
     input: z.object({ count: z.number().int().min(1).max(200), to_lightning: z.boolean().optional() }),
@@ -222,19 +247,20 @@ export const toolByName = (name) => TOOLS.find((t) => t.name === name);
 /**
  * Checks the arguments, and says what approval the call needs: { args, ask } or { error }.
  * person: the user pressed a button on the page. Everything else is a model, with stricter rules.
+ * said: all that the user wrote in this conversation, when it is known.
  * framed: it comes from the dashboard shown inside agenticademy.org, see src/site.js.
  */
-export async function prepare(name, raw, { person = false, framed = false } = {}) {
+export async function prepare(name, raw, { person = false, framed = false, said } = {}) {
   const t = toolByName(name);
   if (!t) return { error: `There is no tool called ${name}. The tools are: ${TOOLS.map((x) => x.name).join(', ')}.` };
   const parsed = t.input.safeParse(raw || {});
   if (!parsed.success) return { error: `Wrong arguments for ${name}: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}`).join('; ')}` };
   if (!person) {
-    const secret = findSecret(JSON.stringify(parsed.data)), no = secret ? `REFUSED: the call holds ${secret}. Never handle one. Tell the user to keep it offline.` : t.agentMayNot?.(parsed.data);
+    const secret = findSecret(JSON.stringify(parsed.data)), no = secret ? `REFUSED: the call holds ${secret}. Never handle one. Tell the user to keep it offline.` : t.agentMayNot?.(parsed.data) || (said !== undefined && t.guard?.(parsed.data, said));
     if (no) return { error: no };
   }
   try {
-    const ask = t.needsYes ? await t.needsYes(parsed.data) : null, ownTab = !!ask && (!!ask.danger || !!ask.ownTab || real(parsed.data.node));
+    const ask = t.needsYes ? await t.needsYes(parsed.data, { said, person }) : null, ownTab = !!ask && (!!ask.danger || !!ask.ownTab || real(parsed.data.node));
     if (ownTab && framed) return { error: person ? OWN_TAB : OWN_TAB_AGENT, ownTab };
     return { args: parsed.data, ask: ask && { ...ask, ownTab } };
   }
