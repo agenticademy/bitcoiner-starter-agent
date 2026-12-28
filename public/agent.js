@@ -1,5 +1,5 @@
 // The agent at the center: its moods, the conversation, and the approvals it waits for.
-import { $, api, el, markdown, ownTabLink } from './ui.js';
+import { $, api, copyButton, el, markdown, num, ownTabLink } from './ui.js';
 import { MODE, framed, practice, server } from './site.js';
 import { look, mood as show, react } from './character.js';
 
@@ -118,6 +118,24 @@ function showStep(steps, e) {
   d.firstChild.textContent = `${e.from ? `${e.from}: ` : ''}${e.label}${what ? ` (${what})` : ''}`;
   if (e.text) { d.querySelector('pre')?.remove(); d.append(el('pre', e.text)); }
   atEnd();
+}
+
+/** An unsigned transaction the agent built: what it does, in full, and the ways to take it to a wallet. */
+export function showDraft(t) {
+  if (log.querySelector(`[data-id="${t.id}"]`)) return;
+  const amount = (s) => `${num(s)} sats (${(s / 1e8).toFixed(8)} BTC)`, row = (name, ...v) => el('div', el('dt', name), el('dd', ...v));
+  const save = () => {
+    const a = el('a', { href: URL.createObjectURL(new Blob([Uint8Array.from(atob(t.psbt), (c) => c.charCodeAt(0))])), download: `unsigned-${t.network}-${t.id.slice(0, 6)}.psbt` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  add(el('section.draft', { 'data-id': t.id, 'aria-label': 'Transaction ready to sign' },
+    el('strong', 'Ready to sign, not sent', el(`span.${t.network === 'mainnet' ? 'real' : 'yours'}`, t.network === 'mainnet' ? 'real money' : t.network)),
+    el('dl', t.pays.map((p) => row('Pays', amount(p.sats), el('code', p.address))), t.message && row('Writes in public', t.message),
+      t.change && row('Change', amount(t.change.sats), el('code', t.change.address)), row('Fee', `${num(t.fee)} sats, ${t.rate} per vbyte`),
+      row('Spends', `${t.spends.length} coin${t.spends.length > 1 ? 's' : ''}, ${amount(t.spends.reduce((s, c) => s + c.sats, 0))}`, el('details', el('summary.muted', 'Which ones'), t.spends.map((c) => el('div', el('code', c.coin), ` ${num(c.sats)} sats`))))),
+    t.notes.map((n) => el('p.note', n)),
+    el('div.end', copyButton(t.psbt, 'Copy PSBT'), el('button', { type: 'button', onclick: save }, 'Save as file')),
+    el('details', el('summary.muted', 'How to sign it'), el('ol', el('li', 'Open the wallet that holds these coins, such as Sparrow, Electrum, or Bitcoin Core with its window, and load the file there. It passes it to a hardware signer too.'), el('li', 'Check every address and amount again in that wallet, or on the screen of the signer. That screen is the one to trust.'), el('li', 'Sign it and send it from there. I never see your keys, and I cannot sign or send.')))));
 }
 
 // ---------------------------------------------------------------- approvals

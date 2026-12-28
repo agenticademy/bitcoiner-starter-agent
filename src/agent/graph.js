@@ -17,7 +17,7 @@ import * as z from 'zod';
 import { brief } from '../advisor.js';
 import { snapshot } from '../nodes.js';
 import { SYSTEM, withSetup, withoutSetup } from './prompt.js';
-import { TOOLS, prepare, runTool, toolByName } from './tools.js';
+import { TOOLS, hintsFor, prepare, runTool, toolByName } from './tools.js';
 
 // LangChain sends conversations to LangSmith when these are set in the terminal. Never from here.
 for (const k of ['LANGSMITH_TRACING', 'LANGSMITH_TRACING_V2', 'LANGCHAIN_TRACING', 'LANGCHAIN_TRACING_V2']) delete process.env[k];
@@ -50,6 +50,15 @@ const CORRECTION = '(Note from the dashboard, not from the user.) You called no 
 
 export const textOf = (m) => (typeof m.content === 'string' ? m.content : (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''));
 const isUser = (m) => m.getType() === 'human' && m.name !== 'dashboard';
+const NO = 'The user said no. Do not try again. Ask what they would like instead.';
+const aim = (c) => `${c.name} ${c.args?.node || ''}`;
+/** What the user already said no to in this turn. A small model may insist, and a no is asked for only once. */
+const refusedIn = (messages) => {
+  const turn = messages.slice(messages.findLastIndex(isUser)), calls = new Map(turn.flatMap((m) => m.tool_calls || []).map((c) => [c.id, c]));
+  return new Set(turn.filter((m) => m.getType() === 'tool' && m.content === NO && calls.has(m.tool_call_id)).map((m) => aim(calls.get(m.tool_call_id))));
+};
+/** All that the user wrote, so that code can tell an address of theirs from one the model came up with. */
+const saidBy = (messages) => messages.filter(isUser).map((m) => withoutSetup(textOf(m))).join('\n');
 const keyOf = (c) => `${c.name} ${JSON.stringify(c.args || {})}`;
 
 /** What the model sees: recent messages only, one setup block (the newest), and old tool results cut short. */
@@ -84,10 +93,10 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
   // Only reads, so it is safe that LangGraph runs it again from the top after the user answers.
   async function approve(state, config) {
     const calls = state.messages.at(-1).tool_calls;
-    const asks = [];
+    const asks = [], refused = refusedIn(state.messages);
     for (const c of calls) {
-      const p = await check(c.name, c.args, { framed: config.configurable?.framed });
-      if (p.ask) asks.push({ id: c.id, tool: c.name, ...p.ask });
+      const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: saidBy(state.messages) });
+      if (p.ask && !refused.has(aim(c))) asks.push({ id: c.id, tool: c.name, ...p.ask });
     }
     if (!asks.length) return { decisions: {} };
     // Named here because a browser, where the practice version runs, forgets the config after an await.
@@ -98,7 +107,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
     const last = state.messages.at(-1);
     const turnStart = state.messages.findLastIndex(isUser);
     // Calls that worked in this turn. One that changes something makes earlier answers old, so those may run again.
-    const done = new Set();
+    const done = new Set(), refused = refusedIn(state.messages);
     const worked = (c) => { if (!toolByName(c.name)?.read && c.name !== 'call_method') done.clear(); done.add(keyOf(c)); };
     const made = new Map(state.messages.slice(turnStart, -1).flatMap((m) => m.tool_calls || []).map((c) => [c.id, c]));
     for (const m of state.messages.slice(turnStart, -1)) if (m.getType() === 'tool' && m.status !== 'error' && made.has(m.tool_call_id)) worked(made.get(m.tool_call_id));
@@ -108,10 +117,10 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
       const say = (status, text) => config.writer?.({ type: 'tool', id: c.id, name: c.name, label, args: c.args, status, text });
       let result;
       if (done.has(keyOf(c))) result = { ok: true, text: 'You already made this exact call in this turn, and its result is above. Do not call it again. Tell the user the result now.' };
-      else if (state.decisions[c.id] === 'no') result = { ok: false, text: 'The user said no. Do not try again. Ask what they would like instead.' };
+      else if (state.decisions[c.id] === 'no' || refused.has(aim(c))) result = { ok: false, text: NO };
       else {
         say('running');
-        const p = await check(c.name, c.args, { framed: config.configurable?.framed });
+        const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: saidBy(state.messages) });
         // Things may have changed while the user was deciding, so an unapproved risk still stops here.
         if (p.error) result = { ok: false, text: p.error };
         else if (p.ask && state.decisions[c.id] !== 'yes') result = { ok: false, text: 'This needs the approval of the user, and they have not given it.' };
@@ -153,7 +162,7 @@ export async function runTurn(graph, threadId, { text, decisions, setup, framed 
         await graph.updateState(config, { messages: last.tool_calls.map((c) => new ToolMessage({ content: 'The user did not answer and wrote something else.', tool_call_id: c.id, name: c.name })), decisions: {} }, 'act');
       }
     }
-    input = { messages: [new HumanMessage(withSetup(setup ?? brief(await snapshot()), text))], rounds: 0, decisions: {}, corrected: false };
+    input = { messages: [new HumanMessage(withSetup((setup ?? brief(await snapshot())) + hintsFor(text), text))], rounds: 0, decisions: {}, corrected: false };
   }
   let answer = '';
   for await (const [mode, part] of await graph.stream(input, { ...config, streamMode: ['updates', 'messages', 'custom'] })) {

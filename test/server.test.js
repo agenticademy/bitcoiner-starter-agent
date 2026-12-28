@@ -28,6 +28,16 @@ test('starting a node without Docker explains itself', async () => {
   const r = await post('/api/act', { tool: 'start_node', args: { node: 'btc-regtest' } });
   assert.equal(r.status, 400); assert.match(r.text, /Docker is not installed/);
 });
+test('every node tells the page its usual port', async () => {
+  const { nodes } = await (await fetch(`${BASE}/api/catalog`)).json();
+  assert.equal(nodes.length, 13); for (const n of nodes) assert.ok(n.port > 1000 && n.port < 65536, n.id);
+  assert.equal(nodes.find((n) => n.id === 'btc-testnet4').port, 48332);
+});
+test('looking for nodes needs the page, and a host that is only a name', async () => {
+  assert.equal((await post('/api/find', { host: 'x' }, { 'X-Dashboard': '' })).status, 403);
+  for (const host of ['-oProxyCommand=true', 'a;b', 'a b']) { const r = await post('/api/find', { host }); assert.equal(r.status, 400); assert.match(r.text, /after ssh/); }
+  assert.equal((await post('/api/find/connect', { id: 'made-up' })).status, 400);
+});
 test('chatting without a model says so', async () => assert.equal((await post('/api/chat', { thread: 'a', text: 'hi' })).status, 409));
 test('other websites cannot reach it', async () => {
   assert.equal((await raw({ path: '/api/status', headers: { Host: 'evil.example' } })).status, 403);

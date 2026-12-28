@@ -14,7 +14,7 @@ for (const id of ['btc-regtest', 'lnd-regtest', 'nostr-relay', 'btc-signet']) se
 
 // src/connected.js: nothing to connect to from a web page
 export const connectionOf = () => null;
-export const askBitcoin = null, askLnd = null;
+export const askBitcoin = null, askLnd = null, askRelay = null, askWeb = null, placeOf = null;
 
 // src/versions.js: the practice version never looks for updates
 export const SOURCES = {};

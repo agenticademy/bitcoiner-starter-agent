@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { containerName, docker, exec, web } from '../docker.js';
 import { nodeById } from '../catalog.js';
 import { getNode } from '../config.js';
-import { askBitcoin, askLnd, connectionOf } from '../connected.js';
+import { askBitcoin, askLnd, askRelay, askWeb, connectionOf } from '../connected.js';
 import { riskOf } from './risk.js';
 
 const load = (name) => JSON.parse(readFileSync(new URL(`./${name}.json`, import.meta.url), 'utf8'));
@@ -54,17 +54,21 @@ export async function callMethod(id, method, params = []) {
     if (r.code !== 0) throw new Error(cleanError(r.err || r.out) || `${method} failed`);
     return parse(r.out);
   }
-  const port = getNode(id).port || node.port;
   if (node.kind === 'ord') {
     const path = [method, ...args].map(encodeURIComponent).join('/').replace(/%3A/gi, ':');
-    const r = await web(port, path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+    const r = await page(node, path, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
     const text = await r.text();
     if (!r.ok) throw new Error(text.trim().slice(0, 300) || `ord answered ${r.status}: not found`);
     return parse(text);
   }
-  if (method === 'relay-info') return relayInfo(port);
+  if (method === 'relay-info') return relayInfo(node);
   const filter = JSON.stringify(parse(args[0] || '{}'));
   if (!filter.startsWith('{')) throw new Error('The filter must be a JSON object, like {"kinds":[1]}.');
+  if (connectionOf(id)) {
+    if (method === 'count') return askRelay(node, 'COUNT', JSON.parse(filter));
+    if (method === 'scan') return askRelay(node, 'REQ', { ...JSON.parse(filter), limit: Math.min(JSON.parse(filter).limit || 20, 20) });
+    throw new Error(`${method} works only where the relay runs.`);
+  }
   if (method === 'db-info') return (await inApp(id, ['info'])).out;
   if (method === 'count') return Number((await inApp(id, ['scan', '--count', filter])).out) || 0;
   if (method === 'scan') return (await inApp(id, ['scan', JSON.stringify({ ...JSON.parse(filter), limit: Math.min(JSON.parse(filter).limit || 20, 20) })])).out.split('\n').filter(Boolean).map(parse);
@@ -76,8 +80,10 @@ async function inApp(id, args) {
   if (r.code !== 0) throw new Error(cleanError(r.err).split('\n').pop());
   return r;
 }
-export async function relayInfo(port) {
-  const r = await web(port, '', { headers: { Accept: 'application/nostr+json' }, signal: AbortSignal.timeout(5000) });
+/** A web page of an ord server or a relay, from Docker or from one the user connected. */
+export const page = (node, path, opts) => (connectionOf(node.id) ? askWeb(node, path, opts) : web(getNode(node.id).port || node.port, path, opts));
+export async function relayInfo(node) {
+  const r = await page(node, '', { headers: { Accept: 'application/nostr+json' }, signal: AbortSignal.timeout(5000) });
   if (!r.ok) throw new Error(`the relay answered ${r.status}`);
   return r.json();
 }

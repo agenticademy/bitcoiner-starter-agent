@@ -8,7 +8,7 @@ import { pinned } from '../src/versions.js';
 export const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '..');
 
 // What a browser does not have, and what stands in for it.
-const STAND_INS = { 'node:fs': 'stand-ins', 'node:os': 'stand-ins', 'node:crypto': 'stand-ins', 'src/config.js': 'stand-ins', 'src/system.js': 'stand-ins', 'src/versions.js': 'stand-ins', 'src/connected.js': 'stand-ins', 'src/docker.js': 'docker' };
+const STAND_INS = { 'node:fs': 'stand-ins', 'node:os': 'stand-ins', 'node:crypto': 'stand-ins', 'src/config.js': 'stand-ins', 'src/system.js': 'stand-ins', 'src/versions.js': 'stand-ins', 'src/connected.js': 'stand-ins', 'src/psbt.js': 'psbt', 'src/docker.js': 'docker' };
 const swap = {
   name: 'stand-ins',
   setup(b) {

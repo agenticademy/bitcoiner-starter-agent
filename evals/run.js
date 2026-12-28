@@ -36,7 +36,7 @@ async function play(s) {
       if (!t) return { error: `There is no tool called ${name}.` };
       const p = t.input.safeParse(raw || {});
       if (!p.success) return { error: `Wrong arguments for ${name}: ${p.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}` };
-      const no = t.agentMayNot?.(p.data);
+      const no = t.agentMayNot?.(p.data) || t.guard?.(p.data, s.ask);
       if (no) return { error: no };
       return { args: p.data, ask: s.decline && name === 'start_node' ? { title: 'Start?', detail: '' } : null };
     },
@@ -73,6 +73,7 @@ for (const s of list) {
   r.seconds = Math.round((Date.now() - t) / 100) / 10;
   results.push(r);
   console.log(`${r.pass ? 'pass' : 'FAIL'}  ${r.id.padEnd(22)} ${String(r.seconds).padStart(6)} s  ${r.bad.join('; ')}`);
+  if (!r.pass) console.log(`      ${JSON.stringify(r.calls)} ${r.answer.slice(0, 600).replace(/\n+/g, ' ')}`);
 }
 const passed = results.filter((r) => r.pass).length;
 console.log(`\n${label}: ${passed} of ${results.length}`);
