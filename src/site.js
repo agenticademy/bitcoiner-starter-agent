@@ -3,12 +3,12 @@
 // anything. All it learns is the short progress report in public/site.js.
 import { getSite } from './config.js';
 
-/** The only site that may show it. BITCOINER_SITE adds one more, to develop that page. */
-export function sites(extra = process.env.BITCOINER_SITE) {
+/** The only site that may show it. BITCOINER_SITE, or --site in the npm package, adds one more, to develop that page. */
+export function sites(extra = process.env.BITCOINER_SITE ?? getSite()?.extra) {
   const list = ['https://agenticademy.org'];
   if (extra) {
     const u = URL.canParse(extra) ? new URL(extra) : null;
-    if (!u || u.origin !== extra || !(u.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(u.hostname))) throw new Error(`BITCOINER_SITE must be an origin like http://localhost:3000, not "${extra}".`);
+    if (!u || u.origin !== extra || !(u.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(u.hostname))) throw new Error(`The extra site must be an origin like http://localhost:3000, not "${extra}".`);
     list.push(u.origin);
   }
   return list;

@@ -1,6 +1,6 @@
 {
   "name": "bitcoiner-starter-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A local dashboard for Bitcoin, Lightning, ord and Nostr nodes, with an agent at its center that helps you set them up and run them.",
   "type": "module",
   "private": true,
@@ -15,6 +15,7 @@
     "update-nodes": "node tools/update-nodes.js",
     "smoke": "node tools/smoke.js",
     "practice": "node practice/build.js",
+    "package": "node npm/build.js",
     "rpc-catalog": "node tools/build-rpc-catalog.js"
   },
   "dependencies": {

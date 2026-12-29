@@ -22,7 +22,8 @@ import { harness, harnessGuide, mcpHandler } from './mcp.js';
 import { deleteLocal, localState, offers, onLocal, stopLocal } from './models/local.js';
 import { PROVIDERS, ModelError, activeModel, connectKey, connectLocal, disconnectModel, explain, listModels, rawError, restoreModel } from './models/providers.js';
 import { NodeError, checkUpdates, forget, mustFind, snapshot } from './nodes.js';
-import { ROOT } from './paths.js';
+import { COMMAND, NAME, SERVICE, later, short } from './package.js';
+import { DATA, ROOT } from './paths.js';
 import { run } from './run.js';
 import { RPC, callMethod, methodOf, riskFor, terminalCommand } from './rpc/index.js';
 
@@ -53,13 +54,22 @@ const mcp = mcpHandler({ version: VERSION, onActivity: broadcast });
 
 // ---------------------------------------------------------------- what the page asks for
 
+// The package updates itself with the command that started it, so all this does is say that there is news.
+let newer = null;
+async function lookForNewer() {
+  try {
+    const { version } = await (await fetch(`${process.env.BITCOINER_REGISTRY || 'https://registry.npmjs.org'}/${NAME}/latest`, { signal: AbortSignal.timeout(20000) })).json();
+    if (/^\d+\.\d+\.\d+$/.test(version) && later(version, VERSION)) newer = { version, command: COMMAND };
+  } catch { /* no internet, or not today */ }
+}
+
 const modelInfo = () => ({ active: activeModel()?.info || null, local: localState(), harness: { ...harness, connected: Date.now() - harness.lastSeen < 10 * 60000 && !!harness.name } });
 class Refused extends Error {}
 /** Asked from inside the site, and allowed only in the dashboard's own tab. */
 class OwnTab extends Error { constructor() { super(OWN_TAB); } }
 
 const GET = {
-  '/api/status': async () => { const s = await snapshot(), m = modelInfo(); return { ...s, next: nextStep(s, { needsModel: !m.active && !m.harness.connected && m.local.phase === 'idle' }), model: m, approvals: pendingApprovals(), version: VERSION }; },
+  '/api/status': async () => { const s = await snapshot(), m = modelInfo(); return { ...s, next: nextStep(s, { needsModel: !m.active && !m.harness.connected && m.local.phase === 'idle' }), model: m, approvals: pendingApprovals(), version: VERSION, newer }; },
   '/api/catalog': async () => ({
     kinds: KINDS, networks: NETWORKS, goals: GOALS, tuning: Object.fromEntries(Object.entries(TUNING).map(([k, { args, ...t }]) => [k, t])),
     nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, port: n.port, defaultMode: n.defaultMode, needs: n.needs, modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
@@ -71,7 +81,9 @@ const GET = {
     offers: offers(), ...modelInfo(), harnesses: harnessGuide(`http://127.0.0.1:${PORT}/mcp`),
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, note: p.note, keyUrl: p.keyUrl, custom: !!p.custom, saved: !!getSecret(id) })),
   }),
-  '/api/site': async () => ({ sites: SITES, allowed: siteAllowed() }),
+  '/api/site': async () => ({ sites: SITES, allowed: siteAllowed(), folder: SERVICE ? short(DATA) : 'data', restart: SERVICE ? COMMAND : null }),
+  // For src/cli.js: what answers here, and whose settings it uses.
+  '/api/hello': async () => ({ name: NAME, version: VERSION, pid: process.pid, service: SERVICE, data: path.resolve(DATA) }),
   '/api/drafts': async () => ({ drafts: listDrafts() }),
   '/api/activity': async () => ({ recent }),
 };
@@ -115,6 +127,8 @@ const POST = {
   '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(); return { ok: answer(id, !!yes) }; },
   // The user's yes to showing this dashboard on the site. The framed page can only take it back.
   '/api/site': async ({ allow }, framed) => { if (allow && framed) throw new OwnTab(); setSite(!!allow); broadcast({ type: 'site', allowed: !!allow }); return { allowed: !!allow }; },
+  // A clean end, so nothing starts it again. The nodes keep running in Docker.
+  '/api/quit': async (_, framed) => { if (framed) throw new OwnTab(); setTimeout(() => process.exit(0), 100); return { ok: true }; },
   '/api/model/key': async (b) => ({ model: await connectKey(b) }),
   '/api/model/list': async ({ provider, baseURL, apiKey }) => {
     if (!PROVIDERS[provider]) throw new ModelError('Unknown provider.');
@@ -220,7 +234,7 @@ const server = createServer((req, res) => {
     if (e instanceof OwnTab) return json(res, 409, { error: e.message, ownTab: true });
     const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError;
     if (!known && !(e instanceof Refused)) console.error(`${req.method} ${req.url.split('?')[0]}:`, e);
-    return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.' });
+    return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : `Something went wrong inside the dashboard. ${SERVICE ? `This shows its log: ${COMMAND} logs` : 'Its terminal window says more.'}` });
   });
 });
 server.on('error', (e) => {
@@ -228,9 +242,10 @@ server.on('error', (e) => {
   process.exit(1);
 });
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`\n  Bitcoiner Starter Agent is ready:  http://localhost:${PORT}\n  Keep this window open. Press Ctrl+C to close the dashboard; your nodes keep running.\n`);
+  if (SERVICE) console.log(`${new Date().toISOString()} version ${VERSION} is ready on port ${PORT}`);
+  else console.log(`\n  Bitcoiner Starter Agent is ready:  http://localhost:${PORT}\n  Keep this window open. Press Ctrl+C to close the dashboard; your nodes keep running.\n`);
   restoreModel();
-  if (process.env.BITCOINER_CHECK_UPDATES !== '0') { checkUpdates(); setInterval(checkUpdates, 24 * 3600_000).unref(); }
+  if (process.env.BITCOINER_CHECK_UPDATES !== '0') { const look = () => { checkUpdates(); if (SERVICE) lookForNewer(); }; look(); setInterval(look, 24 * 3600_000).unref(); }
   if (process.argv.includes('--open')) {
     const url = `http://localhost:${PORT}`;
     if (process.platform === 'darwin') run('open', [url]);

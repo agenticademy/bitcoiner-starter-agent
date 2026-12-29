@@ -5,7 +5,7 @@ import { openModel, updateModel } from './model.js';
 import { walletButtons } from './wallet.js';
 import { startCharacter } from './character.js';
 import { dress, press } from './focus.js';
-import { framed, practice, server, setSites, tellReady } from './site.js';
+import { framed, practice, server, setSites, started, tellReady } from './site.js';
 
 export let status = null;
 export let catalog = null;
@@ -276,7 +276,7 @@ function connectOwn(n = status.nodes.find((x) => x.id === 'btc-mainnet')) {
     ...(way[1] ? [
       el('div.end', { style: 'justify-content:flex-start' }, el('button.primary', { onclick: go(true) }, 'It runs on this computer'), el('span.muted.small', way[1])),
       el('details', el('summary.muted', { style: 'cursor:pointer' }, 'It runs on another computer, or in Umbrel or Start9'), el('div', { style: 'display:grid;gap:10px;margin-top:10px' },
-        way[2](), el('p.muted.small', 'It is saved in data/secrets.json, which only your user can read, and it is never shown to a model.'),
+        way[2](), el('p.muted.small', `It is saved in ${started.folder}/secrets.json, which only your user can read, and it is never shown to a model.`),
         el('div.end', el('button.primary', { onclick: go(false) }, 'Connect'))))] : [el('div.end', el('button.primary', { onclick: go(false) }, 'Connect'))]),
     spot]);
 }
@@ -334,13 +334,18 @@ async function planDialog() {
 
 // ---------------------------------------------------------------- refresh
 
-/** One line at the bottom: that a site shows this page, and how to stop it. */
-function showSite(allowed) {
+/** The lines at the bottom: a new version of the npm package, and that a site shows this page, with how to stop it. */
+let allowed = false, foot = '';
+function showFoot() {
   if (practice) return;
-  const foot = $('#foot'), name = new URL(site.sites[0]).host;
-  foot.hidden = !allowed && !framed;
-  foot.replaceChildren(el('span', framed ? `This runs on your computer. ${name} cannot read it.` : `${name} can show this dashboard.`),
-    framed ? ownTabLink() : el('button.quiet', { onclick: () => api('/api/site', { allow: false }) }, 'Stop'));
+  const name = new URL(site.sites[0]).host, { newer } = status || {}, now = `${allowed} ${newer?.version}`;
+  if (now === foot) return; // or a click on Copy could miss it
+  foot = now;
+  $('#foot').hidden = !allowed && !framed && !newer;
+  $('#foot').replaceChildren(...[
+    newer && el('span', `Version ${newer.version} is out. To get it, run`), newer && command(newer.command),
+    (allowed || framed) && el('span', framed ? `This runs on your computer. ${name} cannot read it.` : `${name} can show this dashboard.`),
+    framed ? ownTabLink() : allowed && el('button.quiet', { onclick: () => api('/api/site', { allow: false }) }, 'Stop')].filter(Boolean));
 }
 
 let timer = null;
@@ -351,7 +356,7 @@ export async function refresh() {
     status = await api('/api/status');
     $('#offline').hidden = true;
     drawTop(); drawRing(); drawNext(); drawSide('left'); drawSide('right');
-    updateModel(status.model); setAgentStatus(status); showApprovals(status.approvals); tellReady(status);
+    updateModel(status.model); setAgentStatus(status); showApprovals(status.approvals); tellReady(status); showFoot();
   } catch (e) { console.error(e); $('#offline').hidden = !/not answering/.test(e.message); }
   const moving = status?.nodes.some((n) => ['starting', 'stopping'].includes(n.state)) || status?.docker.state !== 'running';
   if (!document.hidden) timer = setTimeout(refresh, moving ? 3000 : 8000);
@@ -363,9 +368,10 @@ $('#find-button').addEventListener('click', findDialog);
 $('#model-button').addEventListener('click', () => openModel());
 catalog = await api('/api/catalog');
 const site = await api('/api/site');
-setSites(site.sites);
+setSites(site.sites, site);
+if (started.restart) $('#offline').replaceChildren('The dashboard stopped. To start it again, run this in a terminal: ', el('code', started.restart));
 startCharacter();
-showSite(site.allowed);
+allowed = site.allowed;
 initAgent({ action, planDialog, openModel });
 await refresh();
 if (!practice) for (const d of (await api('/api/drafts')).drafts) if (Date.now() - d.at < 3600_000) showDraft(d); // after a reload
@@ -377,6 +383,6 @@ events.onmessage = (m) => {
   else if (e.type === 'local') updateModel({ local: e.state });
   else if (e.type === 'model') refresh();
   else if (e.type === 'draft') showDraft(e.draft);
-  else if (e.type === 'site') framed ? location.reload() : showSite(e.allowed);
+  else if (e.type === 'site') { if (framed) location.reload(); allowed = e.allowed; showFoot(); }
   else if (e.type === 'tool' || e.type === 'connected') { showExternal(e); if (e.status !== 'running') refresh(); }
 };

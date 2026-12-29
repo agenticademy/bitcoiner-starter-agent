@@ -3,8 +3,8 @@
 import { $, alertBox, api, el } from './ui.js';
 import { framed, setSites, tellWaiting } from './site.js';
 
-const box = $('#connect'), { sites, allowed } = await api('/api/site'), name = sites.map((s) => new URL(s).host).join(' and ');
-setSites(sites);
+const box = $('#connect'), how = await api('/api/site'), { sites, allowed } = how, name = sites.map((s) => new URL(s).host).join(' and ');
+setSites(sites, how);
 const show = (...parts) => box.replaceChildren(!framed && el('span.coin', { 'aria-hidden': 'true' }, '₿') || '', ...parts.flat().filter(Boolean));
 const set = (allow) => async (e) => { e.currentTarget.disabled = true; try { await api('/api/site', { allow }); allow ? done() : ask(); } catch (err) { box.append(alertBox(err)); } };
 

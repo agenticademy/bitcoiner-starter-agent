@@ -94,4 +94,4 @@ On a phone there is only the practice version.
 
 ## A preview of the site
 
-The dashboard lets only agenticademy.org show it. To allow one more address, start it with `BITCOINER_SITE=https://that-address sh start.sh`, without a slash at the end. The practice version writes that command by itself when it is on another address.
+The dashboard lets only agenticademy.org show it. To allow one more address, start it with `npx bitcoiner-starter-agent@latest --site https://that-address`, or `BITCOINER_SITE=https://that-address sh start.sh` from the source, without a slash at the end. The package remembers the address, and asks for a new approval when it changes. The practice version writes that command by itself when it is on another address, so no other address has to be in this repo.

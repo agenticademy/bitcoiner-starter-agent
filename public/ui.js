@@ -1,5 +1,5 @@
 // Small helpers shared by every part of the page. Text always goes in as text, never as HTML.
-import { MODE, framed, ownTab, server } from './site.js';
+import { MODE, framed, ownTab, server, started } from './site.js';
 
 export const $ = (s, root = document) => root.querySelector(s);
 
@@ -34,7 +34,7 @@ export const lasts = (s) => ago(s).replace(' ago', '');
 export async function api(path, body) {
   let r;
   try { r = await server.fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': MODE }, body: JSON.stringify(body) } : { cache: 'no-store' }); }
-  catch { throw new Error('The dashboard\'s server is not answering. Is its terminal window still open?'); }
+  catch { throw new Error(`The dashboard's server is not answering. ${started.restart ? `To start it again, run this in a terminal: ${started.restart}` : 'Is its terminal window still open?'}`); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || `The server answered ${r.status}.`), { ownTab: j.ownTab, install: j.install });
   return j;

@@ -8,7 +8,9 @@ export const MODE = framed ? 'embed' : 'page';
 export const ownTab = `${location.origin}/`;
 
 let sites = [], last = '';
-export const setSites = (list) => { sites = list; };
+/** How this dashboard was started: the folder of its settings, and the command that starts it again (none for a terminal window). */
+export let started = { folder: 'data', restart: null };
+export const setSites = (list, how) => { sites = list; if (how?.folder) started = how; };
 /** The site around this page, if it is one that may show it. Firefox does not say which one it is. */
 export const parentSite = () => (location.ancestorOrigins ? sites.find((s) => s === location.ancestorOrigins[0]) : sites.at(-1));
 /** Tells the site one thing: { state } plus yes-or-no progress. Never amounts, addresses, names or text. */

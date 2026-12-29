@@ -15,7 +15,7 @@ let arm = system === 'mac'; // most Macs in use; Chrome tells for sure
 navigator.userAgentData?.getHighEntropyValues?.(['architecture']).then((v) => { if (v.architecture) arm = v.architecture === 'arm'; }, () => {});
 
 let step = 0, shown = '', note = null; // 0: not started
-const STEPS = ['Docker', 'Download', 'Start', 'Connect'];
+const STEPS = ['Docker', 'Install', 'Connect'], LAST = STEPS.length;
 const go = (n) => { if (n > step && step) react('done'); step = n; store('step', n); note = null; redraw(); };
 function redraw() { shown = ''; draw($('#next')); $('#center').classList.remove('talking'); $('#next').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); lookAtStep($('#next')); }
 export const start = () => { go(step || 1); };
@@ -36,17 +36,14 @@ const BODY = {
       el('ol', g.steps.slice(0, -1).map((s) => el('li', s))),
       el('div.actions', link(g.button.label, g.button.url, '.primary'), system === 'mac' && link(arm ? 'I have an Intel Mac' : 'I have Apple silicon', dockerGuide({ platform: 'darwin', appleSilicon: !arm }).button.url), next('Docker is running', 2, ''), next('I already run a node, skip Docker', 2, '.quiet'))];
   },
-  2: () => [el('h3', 'Now me: download the agent'), el('p', 'It is open source, and it runs only on your computer.'), pills(),
-    el('ol', el('li', 'Download the ZIP.'), el('li', system === 'windows' ? 'Right-click it and choose Extract All.' : 'Open it, so it becomes a folder.')),
-    el('div.actions', link('Download', `${REPO}/archive/refs/heads/main.zip`, '.primary'), link('Read the code', REPO), next('I have the folder', 3, ''), back())],
-  3() {
-    const site = location.origin === 'https://agenticademy.org' ? '' : location.origin; // a preview of the site has to be named
-    return [el('h3', 'Start it'), pills(), ...(system === 'windows'
-      ? [el('ol', el('li', 'Open the folder and double-click start.cmd.'), el('li', 'If Windows asks, choose Run.'), el('li', 'Leave its window open.')), site && command(`set BITCOINER_SITE=${site}`), site && el('p', 'This is a preview page. Run that line in a terminal in the folder, then start.cmd in the same terminal.')]
-      : [el('p', 'Open the Terminal app and paste this line. If you put the folder somewhere else, change the path.'), command(`cd ~/Downloads/bitcoiner-starter-agent-main && ${site ? `BITCOINER_SITE=${site} ` : ''}sh start.sh`), el('p', 'The first time it gets a few libraries. Leave that window open.')]),
-      el('div.actions', el('button.primary', { onclick: () => { go(4); connect(); } }, 'It is running'), back())];
+  2() {
+    const site = location.origin === 'https://agenticademy.org' ? '' : ` --site ${location.origin}`; // a preview of the site has to be named
+    const open = { mac: 'Open the Terminal app and paste this line.', windows: 'Press the Windows key, type cmd, press Enter and paste this line.', linux: 'Open a terminal and paste this line.' }[system];
+    return [el('h3', 'Now me: one line in a terminal'), el('p', `${open} It installs me and opens your dashboard. The same line updates me later.`), pills(), command(`npx bitcoiner-starter-agent@latest${site}`),
+      el('ol', el('li', 'If it asks "Ok to proceed?", press Enter.'), el('li', 'If it does not know npx, or says that Node.js is too old, get Node.js first, open a new terminal and paste the line again.'), el('li', 'When it says that it runs, you can close the terminal.')),
+      el('div.actions', el('button.primary', { onclick: () => { go(3); connect(); } }, 'It is running'), link('Get Node.js', 'https://nodejs.org/en/download'), link('Read the code', REPO), back())];
   },
-  4: () => [el('h3', 'Let me find it'), note || el('p', 'Your browser may ask if this site can reach apps on this device. Allow it: that is your dashboard.'),
+  3: () => [el('h3', 'Let me find it'), note || el('p', 'Your browser may ask if this site can reach apps on this device. Allow it: that is your dashboard.'),
     el('div.actions', el('button.primary', { onclick: connect }, 'Look for it'), link('Open it in its own tab', HOME), back())],
 };
 const back = () => el('button.quiet', { onclick: () => go(step - 1) }, 'Back');
@@ -82,7 +79,7 @@ const permission = () => navigator.permissions.query({ name: 'loopback-network' 
 /** True when something answers there. The answer itself stays closed to this page. */
 const answers = () => fetch(`${HOME}/icon.svg`, { mode: 'no-cors', cache: 'no-store', targetAddressSpace: 'loopback', signal: AbortSignal.timeout(20000) }).then(() => true, () => false);
 
-function say(...content) { note = el('p', ...content); if (step === 4) redraw(); }
+function say(...content) { note = el('p', ...content); if (step === LAST) redraw(); }
 async function look() {
   clearTimeout(timer);
   if (live || frame) return;
@@ -91,7 +88,7 @@ async function look() {
   if (p === 'denied') return say('This browser blocks the connection. Allow "Apps on device" for this site in its settings and press Look for it, or open your dashboard in its own tab.');
   if (p === 'unknown') return say('Safari does not let a page show it. Open your dashboard in its own tab: it is the same one, and I am in it too.');
   tries++;
-  if (tries > 1 && step === 4) say('I do not see it yet. Is its window still open, and does it say "ready"? I keep looking.');
+  if (tries > 1 && step === LAST) say('I do not see it yet. Did the terminal say that it is running? I keep looking.');
   timer = setTimeout(look, Math.min(2000 + tries * 500, 10000));
 }
 function connect() { tries = 0; drop(); say('Looking.'); look(); }
@@ -100,7 +97,7 @@ function connect() { tries = 0; drop(); say('Looking.'); look(); }
 function show() {
   frame = el('iframe', { title: 'Your own dashboard', src: `${HOME}/embed`, allow: 'loopback-network; clipboard-write' });
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
-  if (step !== 4) { step = 4; store('step', 4); }
+  if (step !== LAST) { step = LAST; store('step', LAST); }
   own.prepend(frame);
   say('Found it.');
   timer = setTimeout(() => { if (!live) { drop(); say('Something answers there, but it does not show itself here. Open it in its own tab.'); } }, 15000);
@@ -117,5 +114,5 @@ addEventListener('message', (e) => {
 });
 
 // Someone who connected before, or already allowed it, gets their own dashboard without a click.
-step = Math.min(Number(store('step')) || 0, 4);
-if (!phone && (store('connected') || (await permission()) === 'granted')) { tries = 0; answers().then((yes) => { if (yes) show(); else if (step === 4) look(); }); }
+step = Math.min(Number(store('step')) || 0, LAST);
+if (!phone && (store('connected') || (await permission()) === 'granted')) { tries = 0; answers().then((yes) => { if (yes) show(); else if (step === LAST) look(); }); }

@@ -18,6 +18,7 @@ Thank you for looking. You do not need to be a Bitcoin or an AI expert: a clear 
 ```sh
 sh start.sh          # the dashboard, on http://localhost:2009
 npm test             # the tests, no Docker needed
+npm run package && node npm/test.js  # the npm package, installed with npx from a registry on this computer
 npm run smoke        # every node for real, on the practice network. Close the dashboard first
 ```
 

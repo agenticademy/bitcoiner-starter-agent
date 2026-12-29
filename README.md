@@ -10,7 +10,22 @@ You open one page. It looks at your computer, tells you the next step (installin
 
 ## Start
 
-You need a Mac (Apple silicon or Intel), Windows 10 or 11, or Linux, and 8 GB of memory or more. You do not need Docker yet: the page helps you install it.
+You need a Mac (Apple silicon or Intel), Windows 10 or 11, or Linux, 8 GB of memory or more, and [Node.js](https://nodejs.org) 22 or newer. You do not need Docker yet: the page helps you install it.
+
+```sh
+npx bitcoiner-starter-agent@latest
+```
+
+It installs the dashboard, opens it at **http://localhost:2009** and shows the next step. It runs in the background, so you can close the terminal. **The same command opens it again later, and updates it.** Add `stop`, `status`, `logs`, `login on` (start it when you log in) or `uninstall` for the rest.
+
+- **`npx` is not found, or Node.js is too old:** get the current one from [nodejs.org](https://nodejs.org) and open a new terminal.
+- **PowerShell says that running scripts is disabled:** use Command Prompt, or write `npx.cmd` in place of `npx`.
+- **You started it before from a folder:** the command finds that copy, asks, and brings its settings, keys and connected nodes.
+- **Docker comes from Ubuntu's snap store:** that one cannot read hidden folders, so give the dashboard a visible one: `BITCOINER_HOME=~/bitcoiner npx bitcoiner-starter-agent@latest`.
+
+Everything it writes is in `~/.bitcoiner-starter-agent`: the program, and next to it `data/` with your settings, which no update touches. Below, `data/` means that folder.
+
+### From the source
 
 1. Get this folder: press the green **Code** button on GitHub, then **Download ZIP**, and open the ZIP. Or `git clone` it.
 2. Start it.
@@ -27,7 +42,7 @@ You need a Mac (Apple silicon or Intel), Windows 10 or 11, or Linux, and 8 GB of
 
 3. The dashboard opens at **http://localhost:2009** and shows the next step.
 
-The first start downloads Node.js if you do not have it (into this folder on Mac and Linux, with winget on Windows) and a few libraries. Keep the terminal window open while you use the dashboard. Closing it closes the dashboard and the agent; your nodes keep running.
+This way needs no Node.js beforehand: the first start downloads it if you do not have it (into this folder on Mac and Linux, with winget on Windows), and a few libraries. Settings stay in `data/` in this folder. Keep the terminal window open while you use the dashboard. Closing it closes the dashboard and the agent; your nodes keep running.
 
 **Only want to look first?** `npm ci && npm run practice` builds a practice version into `dist/practice`: the same dashboard and agent inside a web page, with made-up nodes. Any web server can show it.
 
@@ -107,7 +122,7 @@ It knows every method of Bitcoin Core and LND, taken from the programs themselve
 - Any program running as your user can use the nodes, as with any local node. **That includes a coding tool with access to your terminal.** The limits above hold for the actions it gets from this dashboard, not for commands that you let it run by itself.
 - With an API key or a coding tool, your questions and the state of your nodes go to that provider. With a free model, nothing leaves your computer.
 - Bitcoin mainnet and test nodes connect to other nodes over the internet, so those nodes see your IP address.
-- Your choices, keys and models live in `data/`, which git ignores.
+- Your choices, keys and models live in `data/`: in `~/.bitcoiner-starter-agent`, or in this folder, where git ignores it. Once a day the dashboard asks npm if there is a new version of itself. `BITCOINER_CHECK_UPDATES=0` turns that off too.
 
 ## Without the dashboard
 
@@ -119,15 +134,15 @@ docker compose -f docker/compose.yml stop
 docker exec -it bitcoiner-lnd-regtest-1 lncli --network=regtest getinfo
 ```
 
-If you already changed a mode or port in the dashboard, add `--env-file data/nodes.env` after `compose`.
+With the npm package, that file is `~/.bitcoiner-starter-agent/data/docker/compose.yml`. If you already changed a mode or port in the dashboard, add `--env-file data/nodes.env` after `compose`.
 
 ## When something fails
 
 - **A card says Problem:** open it. It says why and what to do. Press **Ask the agent**, or **⋯** and **Read its log**.
 - **You already run nodes:** if a port is taken, the new node uses the next free one and says so. Nodes you run elsewhere are not touched. To see one here, [connect it](#the-nodes).
-- **Port 2009 is taken:** `PORT=2010 sh start.sh`
+- **Port 2009 is taken:** add `--port 2010` to the command, or `PORT=2010 sh start.sh`
 - **Docker's disk is full:** Docker Desktop, Settings, Resources, Disk usage limit.
-- **Remove everything:** delete each node's data from its **⋯** menu, then delete this folder. By hand: `docker compose -f docker/compose.yml down -v`. **Both delete wallets too.**
+- **Remove everything:** delete each node's data from its **⋯** menu, then run the command with `uninstall` and delete `~/.bitcoiner-starter-agent`, or delete this folder if you started it from the source. By hand: `docker compose -f docker/compose.yml down -v`. **Both delete wallets too.**
 
 ## How it is built
 
@@ -141,6 +156,7 @@ src/mcp.js  the door for coding tools
 docker/     compose.yml and the ord and relay files
 evals/      the test a model must pass
 practice/   the practice version, built for a web page with esbuild
+npm/        the npm package: the command is src/cli.js
 ```
 
 The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph with three steps: `think`, `approve` and `act`. Code, not the model, decides what needs your approval, and the graph pauses until you answer.
@@ -149,6 +165,7 @@ The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph
 npm run update-nodes                           # point compose.yml at the newest releases
 npm run smoke                                  # run every node for real on the practice network
 npm run practice                               # build the practice version for a web page
+npm run package                                # build the npm package into dist/npm
 npm test                                       # the tests, no Docker needed
 npm run eval -- http://127.0.0.1:1234/v1 name  # test a model behind any OpenAI-compatible server
 ```

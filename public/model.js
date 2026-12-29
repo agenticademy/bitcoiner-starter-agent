@@ -1,7 +1,7 @@
 // "Add a model": the user's own coding tool, their own API key, or a free model on this computer.
 import { $, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, openDialog, setDialog } from './ui.js';
 import { refresh } from './app.js';
-import { practice } from './site.js';
+import { practice, started } from './site.js';
 
 let info = { active: null, local: { phase: 'idle' }, harness: {} }, tab = null, data = null, redrawLocal = null;
 const working = () => ['downloading', 'checking', 'loading'].includes(info.local.phase);
@@ -74,7 +74,7 @@ function keyPane(pane) {
     p.keyUrl && el('p.small', el('a', { href: p.keyUrl, target: '_blank', rel: 'noopener' }, `Get a key from ${p.label}`)),
     el('div', { style: 'display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end' }, el('label.field', 'Model', model, ids),
       el('button', { onclick: (e) => busy(e.currentTarget, 'Asking', async () => { const r = await api('/api/model/list', { provider, apiKey: key.value, baseURL: base.value.trim() }); ids.replaceChildren(...r.models.map((m) => el('option', { value: m }))); if (!model.value) model.value = r.best || ''; spot.replaceChildren(el('p.muted.small', `${r.models.length} models. Click the box to choose.`)); }, spot) }, 'Show models')),
-    el('label.check', remember, el('span', 'Remember it on this computer', el('br'), el('span.muted.small', 'It is saved in data/secrets.json, which only your user can read, and is sent only to the provider.'))),
+    el('label.check', remember, el('span', 'Remember it on this computer', el('br'), el('span.muted.small', `It is saved in ${started.folder}/secrets.json, which only your user can read, and is sent only to the provider.`))),
     spot,
     el('div.end', el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Testing it', async () => { await api('/api/model/key', { provider, apiKey: key.value, model: model.value.trim(), baseURL: base.value.trim(), remember: remember.checked }); await refresh(); closeDialog(); }, spot) }, 'Connect')),
     el('p.muted.small', 'I test that the model can use tools before I accept it. Your provider charges for what the agent uses.'),
@@ -106,7 +106,7 @@ function freePane(pane) {
         el('p', `${bytes(m.bytes)} download, needs about ${m.ramGB} GB of ${practice ? 'graphics ' : ''}memory${m.fits ? '' : m.tight ? ', which is tight here' : ', more than this computer can spare'}. `, el('a', { href: m.licenseUrl, target: '_blank', rel: 'noopener' }, m.license), ', ', el('a', { href: m.page, target: '_blank', rel: 'noopener' }, 'model page'), m.notice && `. ${m.notice}`),
         el('div.do', button(m)),
         l.id === m.id && working() && el('div', { style: 'grid-column:1/-1;margin-top:6px' }, el('div.bar', el('i', { style: `width:${l.phase === 'downloading' ? pct : 100}%` })), el('p', { style: 'margin-top:5px' }, l.phase === 'downloading' ? `Downloading ${l.what}: ${bytes(l.done)} of ${bytes(l.total)}. You can close this window.` : l.phase === 'checking' ? 'Checking the file against its known fingerprint.' : 'Starting it and testing that it can use tools. The first time can take a minute or two.')))),
-      el('p.muted.small', practice ? 'The file comes from Hugging Face and is kept by this browser. In your own dashboard you can also use your coding tool or an API key.' : 'The model runs with llama.cpp and never leaves this computer. Files are kept in data/models.'),
+      el('p.muted.small', practice ? 'The file comes from Hugging Face and is kept by this browser. In your own dashboard you can also use your coding tool or an API key.' : `The model runs with llama.cpp and never leaves this computer. Files are kept in ${started.folder}/models.`),
     ].filter(Boolean));
   };
   redrawLocal();
