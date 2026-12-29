@@ -10,7 +10,7 @@
 <body>
 <header>
   <div class="brand"><span class="coin" aria-hidden="true">₿</span><div><h1>Bitcoiner Starter Agent</h1><p id="machine">Reading your computer</p></div></div>
-  <button id="model-button" class="model-button"><span class="led" aria-hidden="true"></span><span id="model-label">Add a model</span></button>
+  <div class="adds"><button id="model-button" class="model-button"><span class="led" aria-hidden="true"></span><span id="model-label">Add a model</span></button><button id="voice-button" class="model-button voice-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><span id="voice-label">Add voice</span></button></div>
   <div class="tools"><button id="find-button" hidden>Find my nodes</button><div class="gauges" id="gauges"></div></div>
 </header>
 <p id="offline" class="offline" hidden>The dashboard's server is not answering. Open its terminal window, or start it again.</p>
@@ -26,7 +26,7 @@
     <div id="log" class="log" aria-live="polite"></div>
     <div id="asks" class="asks"></div>
     <div id="chips" class="chips"></div>
-    <form id="chat" class="chat"><textarea id="text" rows="1" placeholder="Ask, or tell me what to do" aria-label="Message to the agent"></textarea><button class="primary" id="send">Send</button></form>
+    <form id="chat" class="chat"><textarea id="text" rows="1" placeholder="Ask, or tell me what to do" aria-label="Message to the agent"></textarea><button type="button" class="mic" id="mic" aria-label="Talk to the agent" aria-pressed="false" title="Talk (space bar)" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button><button class="primary" id="send">Send</button></form>
   </section>
   <section class="side" id="right" aria-label="Lightning and ord nodes"></section>
 </main>

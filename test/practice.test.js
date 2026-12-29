@@ -76,3 +76,39 @@ test('the page starts with an empty ring, and the character loads first', async 
   assert.ok(page.indexOf('early.js') < page.indexOf('class="character"') && page.indexOf('class="character"') < page.indexOf('src="app.js"'));
   assert.match(page, /<button id="agent"[^>]*><\/button>/, 'nothing is drawn inside the ring');
 });
+test('all three ways to add a model are there, and an API key works from the page', async () => {
+  const { providers, offers } = await get('/api/models');
+  assert.deepEqual(providers.map((p) => p.id), ['anthropic', 'openai', 'openrouter', 'google']);
+  assert.ok(offers.models.length);
+  const page = readFileSync(new URL('../public/model.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /!practice && el\('div\.tabs'/);
+  assert.match((await post('/api/model/key', { provider: 'openai' })).error, /Paste your API key/);
+
+  const real = globalThis.fetch, asked = [];
+  const chunk = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 1, model: 'gpt-5-mini', choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+  globalThis.fetch = async (url, init = {}) => {
+    const body = init.body ? JSON.parse(init.body) : null;
+    asked.push({ url: String(url), key: new Headers(init.headers).get('authorization') });
+    if (String(url).endsWith('/models')) return Response.json({ data: [{ id: 'gpt-5-mini' }] });
+    const probe = body.tools?.some((t) => t.function.name === 'report_ready');
+    return new Response([chunk(probe ? { role: 'assistant', tool_calls: [{ index: 0, id: 'x', type: 'function', function: { name: 'report_ready', arguments: '{"ready":true}' } }] } : { role: 'assistant', content: 'Hello from a real model.' }), chunk({}, probe ? 'tool_calls' : 'stop'), 'data: [DONE]\n\n'].join(''), { headers: { 'content-type': 'text/event-stream' } });
+  };
+  try {
+    assert.equal((await post('/api/model/key', { provider: 'openai', apiKey: 'test-key-1234' })).ok, true);
+    const { active } = await get('/api/models');
+    assert.equal(active.label, 'OpenAI'); assert.equal(active.keyEnd, '1234');
+    assert.equal((await say('how are you?')).answer, 'Hello from a real model.');
+    assert.ok(asked.every((a) => a.url.startsWith('https://api.openai.com/v1/') && a.key === 'Bearer test-key-1234'));
+    await post('/api/model/disconnect', {});
+    assert.equal((await get('/api/models')).active, null);
+  } finally { globalThis.fetch = real; }
+});
+
+test('an answer is read aloud as words: no code, links or signs, and not a whole page of it', async () => {
+  const { languageOf, spoken } = await import('../public/speech.js');
+  assert.equal(spoken('**Regtest** is `yours`:\n- See [the guide](https://example.org/x)\n- Mine a block\n```sh\nnpm start\n```'), 'Regtest is yours: See the guide. Mine a block.');
+  const long = spoken('This is one sentence of the answer. '.repeat(60));
+  assert.ok(long.length <= 900 && long.endsWith('.'));
+  assert.deepEqual(['The node is ready and your blocks are synced.', 'El nodo está listo y los bloques están en tu computadora.', 'Le nœud est prêt et les blocs sont dans votre ordinateur.', 'Der Knoten ist bereit und die Blöcke sind da.', 'ノードの準備ができました。'].map((t) => languageOf(t)), ['en', 'es', 'fr', 'de', 'ja']);
+  assert.equal(languageOf('Bitcoin', 'pt'), 'pt');
+});

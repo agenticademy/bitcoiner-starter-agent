@@ -18,7 +18,8 @@ const CHANGES = new Set(['start_node', 'restart_node', 'change_node', 'delete_no
 /** The real checks, and one more: no mainnet node pretends to run here. */
 const check = async (tool, args, opts) => (CHANGES.has(tool) && nodeById(args?.node)?.network === 'mainnet' ? { error: MAINNET } : prepare(tool, args, opts));
 
-let model = null, page = null; // the model loaded in this browser, and the page's event listener
+let model = null, page = null; // the visitor's model, and the page's event listener
+const keys = () => import('./key.js');
 const tell = (event) => page?.onmessage?.({ data: JSON.stringify(event) });
 onLocal((state) => tell({ type: 'local', state }));
 const graph = buildGraph(() => model || phrases, { prepare: check });
@@ -33,7 +34,7 @@ const GET = {
   '/api/plan': async (q) => plan(await snapshot(), { goals: (q.goals || '').split(',').filter(Boolean), extraGB: Number(q.extra) || 0 }),
   '/api/logs': async (q) => ({ text: await logs(q.node, 200) }),
   '/api/methods': async (q) => ({ version: RPC[q.kind].version, methods: RPC[q.kind].methods.map((m) => ({ ...m, risk: riskFor(q.kind, m.name) })) }),
-  '/api/models': async () => ({ offers: await offers(), ...modelInfo(), harnesses: [], providers: [] }),
+  '/api/models': async () => ({ offers: await offers(), ...modelInfo(), harnesses: [], providers: (await keys()).providers() }),
   '/api/site': async () => ({ sites: ['https://agenticademy.org'], allowed: false }),
 };
 const POST = {
@@ -51,9 +52,11 @@ const POST = {
     if (risk === 'change' && !yes) return { ask: { title: `Run ${method} on ${node}?`, detail: methodOf(n.kind, method).about } };
     return { result: await callMethod(node, method, params.map(String)) };
   },
-  '/api/model/local': async ({ id }) => { connectLocal(id).then((m) => { if (m) model = m; tell({ type: 'model' }); }); return { started: true }; },
+  '/api/model/list': async (choice) => (await keys()).list(choice),
+  '/api/model/key': async (choice) => { const m = await (await keys()).connectKey(choice); await disconnectLocal(); model = m; tell({ type: 'model' }); return { ok: true }; },
+  '/api/model/local': async ({ id }) => { connectLocal(id).then(async (m) => { if (m) { model = m; (await keys()).forget(); } tell({ type: 'model' }); }); return { started: true }; },
   '/api/model/stop': async () => { stopLocal(); return { ok: true }; },
-  '/api/model/disconnect': async () => { model = null; await disconnectLocal(); return { ok: true }; },
+  '/api/model/disconnect': async () => { model = null; (await keys()).forget(); await disconnectLocal(); return { ok: true }; },
   '/api/model/delete': async ({ id }) => { if (model?.info.id === id) { model = null; await disconnectLocal(); } await removeLocal(id); return { ok: true }; },
 };
 
@@ -65,7 +68,7 @@ function chat({ thread, text = '', decisions }, signal) {
       const send = (e) => { try { out.enqueue(encode.encode(`data: ${JSON.stringify(e)}\n\n`)); } catch { /* the visitor pressed Stop */ } };
       if (secret) send({ type: 'secret', text: secretWarning(secret).replace('I did not send it to the model or save it.', 'I did not read or save it.') });
       else try { await runTurn(graph, thread, { text, decisions, setup: `${NOTE}\n${brief(await snapshot(0))}` }, send, signal); }
-      catch (e) { if (!signal?.aborted) { console.error(e); send({ type: 'error', text: `The agent stopped: ${String(e.message).split('\n')[0].slice(0, 200)}` }); } }
+      catch (e) { if (!signal?.aborted) { console.error(e); send({ type: 'error', text: model?.info.source === 'key' ? (await keys()).explain(e) : `The agent stopped: ${String(e.message).split('\n')[0].slice(0, 200)}` }); } }
       try { out.close(); } catch { /* already gone */ }
     },
   }));
@@ -81,9 +84,12 @@ export async function fetchHere(path, init = {}) {
     if (w) return json(await wallet(w[1], w[2], body || Object.fromEntries(url.searchParams)));
     return json(await (body ? POST : GET)[route](body || Object.fromEntries(url.searchParams)));
   } catch (e) {
-    if (!(e instanceof NodeError || e instanceof WalletError)) console.error(e);
+    if (!(e instanceof NodeError || e instanceof WalletError || e.fromModel)) console.error(e);
     return json({ error: e.message, install: e.message === MAINNET }, 400);
   }
 }
 /** Stands in for the page's EventSource. */
 export function events() { page = {}; return page; }
+let had = null;
+try { had = sessionStorage.getItem('bitcoiner-key'); } catch { /* this browser keeps nothing */ }
+if (had) model = (await keys()).restore();
