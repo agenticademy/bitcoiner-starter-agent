@@ -27,7 +27,7 @@ About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest i
 3. Send these headers with the files of the folder. Its scripts have no nonce, so a site-wide policy with nonces must leave this path out.
 
    ```
-   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:2009 https://huggingface.co https://*.huggingface.co https://*.hf.co; frame-src 'self' http://localhost:2009; frame-ancestors 'self'
+   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:2009 https://huggingface.co https://*.huggingface.co https://*.hf.co https://api.anthropic.com https://api.openai.com https://openrouter.ai https://generativelanguage.googleapis.com; frame-src 'self' http://localhost:2009; frame-ancestors 'self'
    ```
 
    `X-Frame-Options`, if any, has to be `SAMEORIGIN`. If the site sends a `Permissions-Policy`, it must allow `loopback-network`.
@@ -70,7 +70,10 @@ It is the same page and the same agent, in one bundle for the browser: `public/`
 
 - **Nothing real goes in.** It refuses mainnet, real addresses, invoices and seed words. It cannot connect a node.
 - **No model at first.** `practice/phrases.js` understands a few set requests, in English and Spanish, and calls the real tools through the real graph. It is not a language model, and says so.
-- **A model, if they ask.** Qwen3.5 4B, 2.7 GB, runs on their graphics card with [wllama](https://github.com/ngxson/wllama). The page says the size before it downloads. No key, no server and no cost.
+- **A model, if they ask.** The same three ways as in the real dashboard:
+  - A free one: Qwen3.5 4B, 2.7 GB, runs on their graphics card with [wllama](https://github.com/ngxson/wllama). The page says the size before it downloads. No key, no server and no cost.
+  - Their API key: Anthropic, OpenAI, OpenRouter or Google Gemini. It goes from their browser straight to the provider, and `sessionStorage` keeps it until they close the tab. The scripts of the site's own origin could read it there, so serve no others.
+  - Their coding tool: it cannot reach a web page, so this one explains itself and leads to the installation.
 
 ## How it finds the visitor's own dashboard
 

@@ -11,7 +11,7 @@ export const onLocal = (fn) => { listener = fn; };
 
 /** Why this browser cannot run one, or null. */
 async function problem() {
-  if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) return 'A phone cannot run these models. Open this page on a computer.';
+  if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) return 'A phone cannot run these models. Use an API key, or open this page on a computer.';
   const gpu = await navigator.gpu?.requestAdapter().catch(() => null);
   if (!gpu) return 'This browser cannot use the graphics card, and without it a model takes minutes to answer. Chrome or Edge on a computer usually can.';
   if (gpu.info?.isFallbackAdapter) return 'This computer has no graphics card the browser can use, and without one a model takes minutes to answer.';
