@@ -98,7 +98,7 @@ function connect() { tries = 0; drop(); say('Looking.'); look(); }
 
 /** Shows the real dashboard. It asks for the visitor's approval first, once, in its own tab. */
 function show() {
-  frame = el('iframe', { title: 'Your own dashboard', src: `${HOME}/embed`, allow: 'loopback-network; clipboard-write' });
+  frame = el('iframe', { title: 'Your own dashboard', src: `${HOME}/embed`, allow: 'loopback-network; clipboard-write; microphone; autoplay' });
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox');
   if (step !== 4) { step = 4; store('step', 4); }
   own.prepend(frame);

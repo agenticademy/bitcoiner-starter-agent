@@ -103,3 +103,12 @@ test('all three ways to add a model are there, and an API key works from the pag
     assert.equal((await get('/api/models')).active, null);
   } finally { globalThis.fetch = real; }
 });
+
+test('an answer is read aloud as words: no code, links or signs, and not a whole page of it', async () => {
+  const { languageOf, spoken } = await import('../public/speech.js');
+  assert.equal(spoken('**Regtest** is `yours`:\n- See [the guide](https://example.org/x)\n- Mine a block\n```sh\nnpm start\n```'), 'Regtest is yours: See the guide. Mine a block.');
+  const long = spoken('This is one sentence of the answer. '.repeat(60));
+  assert.ok(long.length <= 900 && long.endsWith('.'));
+  assert.deepEqual(['The node is ready and your blocks are synced.', 'El nodo está listo y los bloques están en tu computadora.', 'Le nœud est prêt et les blocs sont dans votre ordinateur.', 'Der Knoten ist bereit und die Blöcke sind da.', 'ノードの準備ができました。'].map((t) => languageOf(t)), ['en', 'es', 'fr', 'de', 'ja']);
+  assert.equal(languageOf('Bitcoin', 'pt'), 'pt');
+});

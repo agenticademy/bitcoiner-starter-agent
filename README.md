@@ -106,6 +106,7 @@ It knows every method of Bitcoin Core and LND, taken from the programs themselve
 - The Nostr relay accepts any program on this computer, and that includes web pages, as Nostr web apps need. Do not keep private notes in it.
 - Any program running as your user can use the nodes, as with any local node. **That includes a coding tool with access to your terminal.** The limits above hold for the actions it gets from this dashboard, not for commands that you let it run by itself.
 - With an API key or a coding tool, your questions and the state of your nodes go to that provider. With a free model, nothing leaves your computer.
+- Press the space bar to talk. Your browser turns speech into text and reads the answers aloud, and some browsers send the sound to their own service for that. If you add an ElevenLabs key, the answers go to ElevenLabs to be read, and the key stays in that tab until you close it.
 - Bitcoin mainnet and test nodes connect to other nodes over the internet, so those nodes see your IP address.
 - Your choices, keys and models live in `data/`, which git ignores.
 

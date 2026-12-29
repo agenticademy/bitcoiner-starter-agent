@@ -32,7 +32,8 @@ const PUBLIC = path.join(ROOT, 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`]);
 const SITES = sites();
-const CSP = (frame) => `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors ${frame}; frame-src ${frame}; base-uri 'none'; form-action 'none'`;
+// ElevenLabs: only if the visitor gives the page a key of their own for its voice (public/voice.js).
+const CSP = (frame) => `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.elevenlabs.io; frame-ancestors ${frame}; frame-src ${frame}; base-uri 'none'; form-action 'none'`;
 
 // ---------------------------------------------------------------- live events for the page
 
