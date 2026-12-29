@@ -20,14 +20,14 @@ export function updateModel(m) {
 
 const TABS = {
   tool: ['Your coding tool', 'Claude Code, Cursor, Codex, OpenCode. It uses the plan you already have.'],
-  key: ['Your API key', 'Anthropic, OpenAI, OpenRouter, Gemini, or any compatible server.'],
-  free: ['A free model', 'Downloads once from Hugging Face and runs on this computer. Private.'],
+  key: ['Your API key', `Anthropic, OpenAI, OpenRouter${practice ? ' or Gemini' : ', Gemini, or any compatible server'}. You pay your provider.`],
+  free: ['A free model', `Downloads once from Hugging Face and runs ${practice ? 'in this browser' : 'on this computer'}. Private.`],
 };
 export async function openModel(which) {
   openDialog('Add a model', el('p.muted', 'Loading'), { wide: true, closed: () => { redrawLocal = null; } });
   try { data = await api('/api/models'); } catch (e) { setDialog(alertBox(e)); return; }
   updateModel(data);
-  tab = practice ? 'free' : which || tab || (working() || info.active?.source === 'local' ? 'free' : info.active ? 'key' : 'tool');
+  tab = which || tab || (working() || info.active?.source === 'local' ? 'free' : info.active ? 'key' : !practice ? 'tool' : data.offers.supported ? 'free' : 'key');
   draw();
 }
 function draw() {
@@ -35,7 +35,7 @@ function draw() {
   const pane = el('div', { style: 'display:grid;gap:14px', role: 'tabpanel' });
   setDialog(
     info.active && el('div.good', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px' }, el('span', `The agent uses ${info.active.model} (${info.active.label}${info.active.keyEnd ? `, key ending in ${info.active.keyEnd}` : ''}).`), el('button', { onclick: async () => { await api('/api/model/disconnect', { forgetKey: true }); info.active = null; await refresh(); openModel(tab); } }, 'Disconnect')),
-    !practice && el('div.tabs', { role: 'tablist' }, Object.entries(TABS).map(([id, [t, d]]) => el('button', { role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; draw(); } }, el('b', t), el('span', d)))),
+    el('div.tabs', { role: 'tablist' }, Object.entries(TABS).map(([id, [t, d]]) => el('button', { role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; draw(); } }, el('b', t), el('span', d)))),
     pane);
   ({ tool: toolPane, key: keyPane, free: freePane })[tab](pane);
 }
@@ -44,6 +44,12 @@ function draw() {
 
 let harness = 'claude-code';
 function toolPane(pane) {
+  if (practice) { // a tool on the visitor's computer cannot reach nodes that live inside a web page
+    pane.replaceChildren(el('p', 'Claude Code, Cursor, Codex and OpenCode connect to the dashboard on your computer. It gives you the command or link to paste. You talk to your tool in its own window, it runs your nodes, and the dashboard asks for your yes on risky steps.'),
+      el('p.muted', 'This practice version lives inside a web page, where your tool cannot reach it. To try the agent here, use an API key or a free model.'),
+      el('div.end', el('button.primary', { onclick: () => { closeDialog(); practice.guide.start(); } }, 'Set it up on my computer')));
+    return;
+  }
   const h = data.harnesses.find((x) => x.id === harness);
   pane.replaceChildren(...[
     info.harness.connected && el('div.good', `${info.harness.name} is connected.`),
@@ -74,7 +80,7 @@ function keyPane(pane) {
     p.keyUrl && el('p.small', el('a', { href: p.keyUrl, target: '_blank', rel: 'noopener' }, `Get a key from ${p.label}`)),
     el('div', { style: 'display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end' }, el('label.field', 'Model', model, ids),
       el('button', { onclick: (e) => busy(e.currentTarget, 'Asking', async () => { const r = await api('/api/model/list', { provider, apiKey: key.value, baseURL: base.value.trim() }); ids.replaceChildren(...r.models.map((m) => el('option', { value: m }))); if (!model.value) model.value = r.best || ''; spot.replaceChildren(el('p.muted.small', `${r.models.length} models. Click the box to choose.`)); }, spot) }, 'Show models')),
-    el('label.check', remember, el('span', 'Remember it on this computer', el('br'), el('span.muted.small', 'It is saved in data/secrets.json, which only your user can read, and is sent only to the provider.'))),
+    practice ? el('p.muted.small', 'Your key goes from this browser straight to the provider, and to nobody else. It is kept for this tab only: close the tab and it is gone.') : el('label.check', remember, el('span', 'Remember it on this computer', el('br'), el('span.muted.small', 'It is saved in data/secrets.json, which only your user can read, and is sent only to the provider.'))),
     spot,
     el('div.end', el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Testing it', async () => { await api('/api/model/key', { provider, apiKey: key.value, model: model.value.trim(), baseURL: base.value.trim(), remember: remember.checked }); await refresh(); closeDialog(); }, spot) }, 'Connect')),
     el('p.muted.small', 'I test that the model can use tools before I accept it. Your provider charges for what the agent uses.'),
@@ -106,7 +112,7 @@ function freePane(pane) {
         el('p', `${bytes(m.bytes)} download, needs about ${m.ramGB} GB of ${practice ? 'graphics ' : ''}memory${m.fits ? '' : m.tight ? ', which is tight here' : ', more than this computer can spare'}. `, el('a', { href: m.licenseUrl, target: '_blank', rel: 'noopener' }, m.license), ', ', el('a', { href: m.page, target: '_blank', rel: 'noopener' }, 'model page'), m.notice && `. ${m.notice}`),
         el('div.do', button(m)),
         l.id === m.id && working() && el('div', { style: 'grid-column:1/-1;margin-top:6px' }, el('div.bar', el('i', { style: `width:${l.phase === 'downloading' ? pct : 100}%` })), el('p', { style: 'margin-top:5px' }, l.phase === 'downloading' ? `Downloading ${l.what}: ${bytes(l.done)} of ${bytes(l.total)}. You can close this window.` : l.phase === 'checking' ? 'Checking the file against its known fingerprint.' : 'Starting it and testing that it can use tools. The first time can take a minute or two.')))),
-      el('p.muted.small', practice ? 'The file comes from Hugging Face and is kept by this browser. In your own dashboard you can also use your coding tool or an API key.' : 'The model runs with llama.cpp and never leaves this computer. Files are kept in data/models.'),
+      el('p.muted.small', practice ? 'The file comes from Hugging Face and is kept by this browser.' : 'The model runs with llama.cpp and never leaves this computer. Files are kept in data/models.'),
     ].filter(Boolean));
   };
   redrawLocal();
