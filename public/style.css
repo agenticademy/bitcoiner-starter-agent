@@ -127,14 +127,16 @@ body:has(.foot:not([hidden])) main { --tall: calc(100vh - 144px); padding-bottom
 .next.problem { border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
 .talking:not(.guiding) .next { padding: 9px 14px; grid-template-columns: 1fr auto; align-items: center; }
 .talking:not(.guiding) .next h3 { font-size: 13px; }
-.talking:not(.guiding) .next p, .talking:not(.guiding) .next ol, .talking:not(.guiding) .next .command { display: none; }
+.talking:not(.guiding) .next p, .talking:not(.guiding) .next ol, .talking:not(.guiding) .next .command { display: none !important; }
 .guiding.center { height: auto; } .guiding .log { flex: none; max-height: 34vh; }
 .command { display: flex; gap: 8px; align-items: center; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px 7px 11px; min-width: 0; }
 .command code { flex: 1; min-width: 0; overflow-wrap: anywhere; user-select: all; }
 
 .log { width: 100%; flex: 1 1 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 2px 4px; scrollbar-width: thin; }
 .log:empty { flex: 0 1 0; }
-@media (min-width: 1011px) { .center:has(.log:empty) { height: auto; min-height: max(440px, var(--tall)); } } /* before a chat, a long step pushes the line at the bottom down, not under itself */
+/* In a short window the column grows and the page scrolls: a long step does not cover the line at the bottom, and a chat keeps room for its answers. */
+@media (min-width: 1011px) { .center { height: auto; min-height: max(440px, var(--tall)); } .center:not(.guiding) .log:not(:empty) { min-height: min(260px, 42vh); } }
+@media (max-height: 760px) { .talking .hub { width: 104px; height: 104px; } }
 .msg { max-width: 92%; overflow-wrap: anywhere; }
 .msg.me { align-self: flex-end; background: var(--raised); border-radius: 14px 14px 4px 14px; padding: 8px 13px; white-space: pre-wrap; }
 .msg.it { display: grid; gap: 8px; }
