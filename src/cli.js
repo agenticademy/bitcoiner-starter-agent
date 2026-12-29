@@ -177,7 +177,10 @@ async function start() {
     if (other && path.resolve(other) !== DATA && lastUsed(other) > lastUsed(DATA)) {
       if (h?.folder && !mine) from = other; // they just said yes to it
       else if (await yes(`I found ${mine ? 'newer settings' : 'the settings of an older copy'} in ${short(other)}. Use them here? They are copied, and that folder stays as it is.`)) from = other;
-      else if (mine) utimesSync(path.join(DATA, 'config.json'), new Date(), new Date()); // do not ask again
+      else { // do not ask again
+        mkdirSync(DATA, { recursive: true, mode: 0o700 });
+        if (mine) utimesSync(path.join(DATA, 'config.json'), new Date(), new Date()); else writeFileSync(path.join(DATA, 'config.json'), '{}\n', { mode: 0o600 });
+      }
     }
   }
 
