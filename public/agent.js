@@ -3,9 +3,12 @@ import { $, api, copyButton, el, markdown, num, ownTabLink } from './ui.js';
 import { MODE, framed, practice, server } from './site.js';
 import { mood as show, react } from './character.js';
 import { rest, workOn } from './focus.js';
+import { answer, hush, initVoice } from './voice.js';
 
 const agent = $('#agent'), log = $('#log'), mood = $('#mood'), text = $('#text'), center = $('#center');
 let deps = {}, status = null, sending = null;
+let aloud = false; // the question came by voice, so the answer goes out by voice
+let held = 0, draft = null; // until when the words under the agent stay, and what was typed before the mic opened
 let thread = crypto.randomUUID();
 try { thread = (sessionStorage.thread ||= thread); } catch { /* a browser may refuse storage inside another site */ }
 
@@ -13,19 +16,27 @@ export function initAgent(d) {
   deps = d;
   if (practice) text.placeholder = 'Ask the practice agent';
   agent.addEventListener('click', () => (talks() ? text.focus() : deps.openModel()));
-  $('#chat').addEventListener('submit', (e) => { e.preventDefault(); if (sending) sending.abort(); else say(text.value); });
+  $('#chat').addEventListener('submit', (e) => { e.preventDefault(); if (sending) { hush(); sending.abort(); } else say(text.value); });
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!sending) say(text.value); } });
   text.addEventListener('input', grow);
+  initVoice({
+    ready: () => talks() || (needsModel(), false),
+    busy: () => !!sending,
+    hear: (words) => { if (words) { draft ??= text.value; text.value = words; } else if (draft !== null) { text.value = draft; draft = null; } grow(); },
+    ask: (words) => say(words, true),
+    mood: (name, words) => { held = name ? Infinity : Date.now() + 8000; setMood(name, words); },
+    calm: () => { held = 0; if (status) setAgentStatus(status); },
+  });
 }
 const grow = () => { text.style.height = 'auto'; text.style.height = `${Math.min(text.scrollHeight, 130)}px`; };
 
 /** The agent is there to talk to: with a model, or in the practice version, which knows some requests without one. */
 const talks = () => practice || status?.model.active;
-const MOODS = { '': 'idle', acting: 'working' };
-function setMood(name, words) { for (const c of ['thinking', 'acting', 'asking', 'asleep']) agent.classList.toggle(c, c === name); mood.textContent = words; show(MOODS[name] || name); }
+const MOODS = { '': 'idle', acting: 'working', listening: 'idle' };
+function setMood(name, words) { for (const c of ['thinking', 'acting', 'asking', 'asleep', 'listening']) agent.classList.toggle(c, c === name); mood.textContent = words; show(MOODS[name] || name); }
 export function setAgentStatus(s) {
   status = s;
-  if (sending || $('#asks').children.length) return;
+  if (sending || $('#asks').children.length || Date.now() < held) return;
   const m = s.model, tool = m.harness.connected ? m.harness.name : null;
   if (m.active) setMood('', `Ready. Using ${m.active.model}.`);
   else if (tool) setMood('', `${tool} is connected. Ask it about your nodes.`);
@@ -61,10 +72,11 @@ function needsModel() {
     !tool && el('div', el('button.primary', { onclick: () => deps.openModel() }, 'Add a model'))));
 }
 
-async function say(words) {
+async function say(words, byVoice = false) {
   words = words.trim();
   if (!words) return;
-  text.value = ''; grow();
+  aloud = byVoice; held = 0; hush();
+  if (!byVoice) { text.value = ''; grow(); }
   $('#chips').replaceChildren(); $('#asks').querySelectorAll('.own').forEach((n) => n.remove());
   const mine = add(el('div.msg.me', words));
   await turn({ text: words }, mine);
@@ -81,8 +93,8 @@ async function turn(body, mine) {
     calling: () => { if (!raw.trim()) bubble?.remove(); bubble = null; raw = ''; },
     retract: () => { bubble?.remove(); bubble = null; raw = ''; },
     tool: (e) => { setMood('acting', e.status === 'running' ? e.label : 'Thinking'); if (e.status !== 'running') setMood('thinking', 'Thinking'); showStep(steps, e); },
-    approval: (e) => { paused = true; askHere(e.asks); },
-    answer: (e) => { react('done'); bubble ||= add(el('div.msg.it')); bubble.replaceChildren(...markdown(e.text)); atEnd(); },
+    approval: (e) => { paused = true; askHere(e.asks); answer(`I need your yes first: ${e.asks.map((a) => a.title).join('. ')}`, aloud); },
+    answer: (e) => { react('done'); bubble ||= add(el('div.msg.it')); bubble.replaceChildren(...markdown(e.text)); atEnd(); answer(e.text, aloud); },
     error: (e) => { react('error'); add(el('div.msg.bad', e.text)); },
     secret: (e) => { react('no'); mine?.replaceChildren('[A secret, removed]'); add(el('div.msg.bad', e.text)); },
   };

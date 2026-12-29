@@ -20,17 +20,17 @@ About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest i
 2. Show its `index.html` in one frame, full width, from the site's bar to the bottom of the window. Nothing else goes on that page.
 
    ```html
-   <iframe src="/some/path/index.html" title="Bitcoin node dashboard" allow="loopback-network; clipboard-write"></iframe>
+   <iframe src="/some/path/index.html" title="Bitcoin node dashboard" allow="loopback-network; clipboard-write; microphone; autoplay"></iframe>
    ```
 
    No `sandbox`, and the same origin as the page: the practice version loads the character from that origin.
 3. Send these headers with the files of the folder. Its scripts have no nonce, so a site-wide policy with nonces must leave this path out.
 
    ```
-   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:2009 https://huggingface.co https://*.huggingface.co https://*.hf.co https://api.anthropic.com https://api.openai.com https://openrouter.ai https://generativelanguage.googleapis.com; frame-src 'self' http://localhost:2009; frame-ancestors 'self'
+   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:2009 https://huggingface.co https://*.huggingface.co https://*.hf.co https://api.anthropic.com https://api.openai.com https://openrouter.ai https://generativelanguage.googleapis.com https://api.elevenlabs.io; frame-src 'self' http://localhost:2009; frame-ancestors 'self'
    ```
 
-   `X-Frame-Options`, if any, has to be `SAMEORIGIN`. If the site sends a `Permissions-Policy`, it must allow `loopback-network`.
+   `X-Frame-Options`, if any, has to be `SAMEORIGIN`. If the site sends a `Permissions-Policy`, it must allow `loopback-network` and `microphone`.
 4. The page around it needs `frame-src 'self' http://localhost:2009` in its own policy.
 
 **The page has to be public.** Behind a login, the character does not load once the visitor's own dashboard is on screen, because the browser does not send the site's cookie there.
@@ -63,6 +63,20 @@ It then gets these, each with `from: 'bitcoiner-starter-agent', v: 1`:
 | `{ type: 'react', name }` | A short reaction: `done`, `error`, or `no` (someone pasted a secret) |
 
 `node` is a name from the catalog, such as `btc-signet`. No amounts, states or text of the nodes go out. After an `agent` look, go back to normal after a couple of seconds: no message ends it.
+
+## A voice
+
+The visitor talks with the space bar or the mic button, and hears the answer. Their browser does both: speech to text (Chrome, Edge and Safari have it, Firefox does not) and reading aloud. Chrome and others may send the sound to their own speech service, and the page says so. A risky step still needs a click.
+
+The space bar reaches the dashboard only while the focus is inside its frame. The site can pass it on, from the same origin, when nobody is typing or on a button:
+
+```js
+frame.contentWindow.postMessage({ from: 'agenticademy', type: 'mic' }, location.origin);
+```
+
+An ElevenLabs voice is an option, on the visitor's own account. With a key, it goes from their browser straight to `api.elevenlabs.io`, and `sessionStorage` keeps it until they close the tab.
+
+They could also sign in there without a key. For that the site serves `/elevenlabs-client.json`, an [OAuth client metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) whose `client_id` is its own public address and whose `redirect_uris` has the address of `voice.html` in this folder. ElevenLabs lists this sign-in in its [server metadata](https://api.elevenlabs.io/.well-known/oauth-authorization-server), but does not document it for speech, so the button shows only at the page's address with `#elevenlabs` until a real sign-in has worked (`SIGN_IN_TRIED` in `public/voice.js`).
 
 ## How the practice version works
 
