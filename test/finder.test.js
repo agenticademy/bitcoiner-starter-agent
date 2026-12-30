@@ -84,5 +84,6 @@ test('a node that restarted has a new cookie, and it is read again', { skip: win
 });
 test('a computer that does not let us in says what to do', { skip: windows }, async () => {
   await assert.rejects(findNodes('ana@closed'), /ssh-copy-id ana@closed/);
+  await assert.rejects(findNodes('ana@closed'), { command: 'ssh-copy-id ana@closed' }, 'the page offers it to copy');
   assert.ok(existsSync(told));
 });
