@@ -27,8 +27,10 @@ About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest i
 3. Send these headers with the files of the folder. Its scripts have no nonce, so a site-wide policy with nonces must leave this path out.
 
    ```
-   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:2009 https://huggingface.co https://*.huggingface.co https://*.hf.co https://api.anthropic.com https://api.openai.com https://openrouter.ai https://generativelanguage.googleapis.com https://api.elevenlabs.io; frame-src 'self' http://localhost:2009; frame-ancestors 'self'
+   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-src 'self' http://localhost:2009; frame-ancestors 'self'
    ```
+
+   `connect-src` is that wide because the visitor can connect any MCP server. Without it, leave out `https:` and list the hosts of the models and the voice, and only **Tools** stops working.
 
    `X-Frame-Options`, if any, has to be `SAMEORIGIN`. If the site sends a `Permissions-Policy`, it must allow `loopback-network` and `microphone`.
 4. The page around it needs `frame-src 'self' http://localhost:2009` in its own policy.
@@ -94,6 +96,8 @@ It is the same page and the same agent, in one bundle for the browser: `public/`
 - **Nothing real goes in.** It refuses mainnet, real addresses, invoices and seed words. It cannot connect a node.
 - **No model at first.** `practice/phrases.js` understands a few set requests, in English and Spanish, and calls the real tools through the real graph. It is not a language model, and says so.
 - **Memory stays in the browser.** The same button as in the real dashboard, kept in `localStorage`, off until they turn it on.
+- **Tools of others.** With a model, the visitor can connect a remote MCP server by its address, as in the real dashboard and with the same yes before every use. The server has to accept calls from web pages (CORS), and many do not. The list stays in `localStorage`, a token in `sessionStorage`.
+- **WebMCP.** The page offers two tools to an AI agent of the browser, `get_node_status` and `ask_node_agent`. The page around a frame of the same origin sees them too. The dashboard inside the site (`/embed`) offers none.
 - **A model, if they ask.** The same three ways as in the real dashboard:
   - A free one: Qwen3.5 4B, 2.7 GB, runs on their graphics card with [wllama](https://github.com/ngxson/wllama). The page says the size before it downloads. No key, no server and no cost.
   - Their API key: Anthropic, OpenAI, OpenRouter or Google Gemini. It goes from their browser straight to the provider, and `sessionStorage` keeps it until they close the tab. The scripts of the site's own origin could read it there, so serve no others.
@@ -105,7 +109,7 @@ It asks `http://localhost:2009` for one picture, without being able to read the 
 
 **Why a frame.** The other way, a page of the site calling the dashboard's API, would hand every answer of the nodes, every chat and every action to the site's own scripts. In a frame, the browser itself keeps the site out: it cannot read the dashboard, call its server or press its buttons. The site learns only which steps of the setup are done: `{ from: 'bitcoiner-starter-agent', v: 1, state: 'ready', done: { docker, bitcoin, blocks, lightning, model } }`, or `state: 'needs-approval'`.
 
-**What does not work from the site.** Deleting data, approving anything that changes a mainnet node, connecting a node, and every payment button of the mainnet Lightning node. A page around the dashboard could cover it to trick a click, so the server refuses these from the frame, and the page offers **Open in its own tab**.
+**What does not work from the site.** Deleting data, approving anything that changes a mainnet node, connecting a node or a server of tools, using the tools of such a server, and every payment button of the mainnet Lightning node. A page around the dashboard could cover it to trick a click, so the server refuses these from the frame, and the page offers **Open in its own tab**.
 
 ## Tested browsers
 

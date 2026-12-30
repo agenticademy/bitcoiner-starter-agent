@@ -32,6 +32,10 @@ export function setNode(id, patch) {
 }
 export function setModel(model) { config.model = model; write(FILE, config); }
 
+/** The remote MCP servers the user connected: [{ url, name, on }]. Their tokens are in data/secrets.json. */
+export const getServers = () => config.servers || [];
+export function setServers(servers) { config.servers = servers; write(FILE, config); }
+
 export const getSite = () => config.site;
 export function setSite(allowed) { config.site = { allowed, at: new Date().toISOString() }; write(FILE, config); }
 

@@ -59,3 +59,7 @@ test('coding tools connect over MCP, in both protocol versions', async () => {
   assert.equal((await (await fetch(`${BASE}/api/status`)).json()).model.harness.name, 'Claude Code');
   for (const p of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-authorization-server/mcp', '/register']) assert.equal((await fetch(BASE + p)).status, 404);
 });
+test('the dashboard does not connect to itself as a server of tools', async () => {
+  const self = await post('/api/tools/connect', { url: `${BASE.replace('127.0.0.1', 'localhost')}/mcp` });
+  assert.equal(self.status, 400); assert.match(self.text, /already has its tools/);
+});

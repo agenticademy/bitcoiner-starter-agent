@@ -112,3 +112,15 @@ test('an answer is read aloud as words: no code, links or signs, and not a whole
   assert.deepEqual(['The node is ready and your blocks are synced.', 'El nodo está listo y los bloques están en tu computadora.', 'Le nœud est prêt et les blocs sont dans votre ordinateur.', 'Der Knoten ist bereit und die Blöcke sind da.', 'ノードの準備ができました。'].map((t) => languageOf(t)), ['en', 'es', 'fr', 'de', 'ja']);
   assert.equal(languageOf('Bitcoin', 'pt'), 'pt');
 });
+test('another agent of the browser gets a conversation of its own, outside the memory', async () => {
+  await post('/api/memory', { on: true, about: 'I am new.' });
+  const mine = await say('mine 1 block'), other = await say('mine 1 block', undefined, { outside: true });
+  assert.deepEqual(other.tools, ['mine_practice_blocks']);
+  const kept = (await get('/api/memory')).chats.map((c) => c.id);
+  assert.ok(kept.includes(mine.thread)); assert.ok(!kept.includes(other.thread));
+  await post('/api/memory/forget', {}); await post('/api/memory', { on: false });
+});
+test('a server of tools has the same rules on the page', async () => {
+  assert.match((await post('/api/tools/connect', { url: 'http://example.com/mcp' })).error, /https:\/\//);
+  const { own, servers } = await get('/api/tools'); assert.equal(own, 15); assert.deepEqual(servers, []);
+});

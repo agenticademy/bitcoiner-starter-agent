@@ -91,6 +91,18 @@ These locks do not depend on the model behaving well:
 
 It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Open a card, then press **⋯** and **Methods** to browse them.
 
+## More tools
+
+Press **Tools** under the chat to connect a remote MCP server by its address, such as `https://huggingface.co/mcp`. The agent can then use the tools of that server too, next to its own 15 actions.
+
+- **It asks you before every use**, and the question shows what is sent and to whom. There is no "always allow", because this dashboard cannot check what somebody else's server does.
+- A call that holds a secret is refused. What comes back is cut short, cleaned of secrets and given to the model as data, not as instructions.
+- An address or an amount that comes from such a server never goes into a transaction. Only what you wrote does.
+- You choose which tools of a server are on. There is a limit, because too many confuse a model.
+- Some servers ask for an access token, which stays in `data/secrets.json`. A server that only offers a sign-in does not work yet.
+
+It also works the other way. Your coding tool connects to the dashboard over MCP (see [Add a model](#add-a-model)) and gets the 15 actions, not the servers you connected. An AI agent in your browser can see how the nodes are and ask this agent something over [WebMCP](https://github.com/webmachinelearning/webmcp), a draft that Chrome is trying out. It gets a conversation of its own that you see in the chat, it does not see yours or the memory, and what needs a yes waits for yours.
+
 ## Memory
 
 Off until you turn it on with **Add memory**. Then the agent knows what you write about yourself, and your conversations are still there after a restart. It is kept in `data/memory.json`: your words and the agent's answers, not what the nodes said in between. You can delete one conversation or everything. What you write about yourself informs its answers and never counts as a yes to an action.
@@ -123,6 +135,7 @@ It keeps totals and each node's current run in `data/score.json`, not a history.
 - Any program running as your user can use the nodes, as with any local node. **That includes a coding tool with access to your terminal.** The limits above hold for the actions it gets from this dashboard, not for commands that you let it run by itself.
 - With an API key or a coding tool, your questions and the state of your nodes go to that provider. With a free model, nothing leaves your computer.
 - Press the space bar to talk. Your browser turns speech into text and reads the answers aloud, and some browsers send the sound to their own service for that. If you add an ElevenLabs key, the answers go to ElevenLabs to be read, and the key stays in that tab until you close it.
+- If you connect an MCP server, it gets what the agent sends to it after your yes, and its operator sees your IP address. The dashboard also contacts it when it starts, to read its list of tools.
 - Bitcoin mainnet and test nodes connect to other nodes over the internet, so those nodes see your IP address.
 - With memory on, what you wrote about yourself goes to your model with each message, so with an API key it goes to that provider.
 - Nothing goes to the leaderboard unless you join it. Then agenticademy.org gets a name, which nodes are up and for how long. Never addresses, amounts or messages. **Leave** deletes your entry from the table; older copies of the file stay in a private history.

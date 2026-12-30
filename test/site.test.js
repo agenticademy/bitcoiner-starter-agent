@@ -50,6 +50,7 @@ test('on the site, no yes deletes data or changes mainnet', async () => {
   }
   for (const yes of [false, true]) assert.equal((await post('/api/act', { tool: 'restart_node', args: { node: 'btc-mainnet' }, yes })).status, 409);
   for (const p of ['send/preview', 'send/confirm', 'channel/preview', 'channel/confirm', 'receive']) assert.equal((await post(`/api/wallet/lnd-mainnet/${p}`, { token: 'x' })).status, 409, p);
+  for (const p of ['connect', 'choose', 'remove']) assert.equal((await post(`/api/tools/${p}`, { url: 'https://example.com/mcp' })).status, 409, p);
   assert.equal((await prepare('restart_node', { node: 'btc-regtest' }, { framed: true })).error, undefined, 'practice nodes work');
 });
 test('seed words stop on the site too, and the yes can be taken back', async () => {

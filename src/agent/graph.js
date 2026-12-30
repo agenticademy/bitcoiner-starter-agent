@@ -20,7 +20,8 @@ import * as z from 'zod';
 import { brief } from '../advisor.js';
 import { snapshot } from '../nodes.js';
 import { SYSTEM, aboutBlock, withSetup, withoutSetup } from './prompt.js';
-import { TOOLS, amountsIn, hintsFor, prepare, runTool, toolByName } from './tools.js';
+import { EXTRA_NOTE, extraSpecs, prepareAny, runAny, stepOf } from './extra.js';
+import { TOOLS, amountsIn, hintsFor, toolByName } from './tools.js';
 
 // LangChain sends conversations to LangSmith when these are set in the terminal. Never from here.
 for (const k of ['LANGSMITH_TRACING', 'LANGSMITH_TRACING_V2', 'LANGCHAIN_TRACING', 'LANGCHAIN_TRACING_V2']) delete process.env[k];
@@ -62,6 +63,8 @@ const refusedIn = (messages) => {
 };
 /** All that the user wrote, so that code can tell an address of theirs from one the model came up with. */
 const saidBy = (messages) => messages.filter(isUser).map((m) => withoutSetup(textOf(m))).join('\n');
+/** The same, for what may go in a transaction: when another agent asked (public/webmcp.js), the user wrote nothing. */
+const userSaid = (state, config) => (config.configurable?.outside ? '' : saidBy(state.messages));
 /** What tools wrote for the user themselves: { en, es }. */
 const saidByTools = (messages) => messages.filter((m) => m.getType() === 'tool' && m.artifact?.say).map((m) => m.artifact.say);
 const lastCalls = (messages) => messages.slice(messages.findLastIndex((m) => m.getType() === 'ai') + 1);
@@ -95,13 +98,13 @@ const inWords = (m) => new AIMessage({ content: textOf(m) || (m.tool_calls?.leng
  * thinking has to stay while a turn uses tools, so within a turn this only adds messages at the end. Finished turns do
  * change (their setup and long results go), so their thinking goes too. thinking: false takes all of it out.
  */
-export function forModel(messages, { padToolCalls = false, thinking = false } = {}) {
+export function forModel(messages, { padToolCalls = false, thinking = false, extra = false } = {}) {
   // Start at a message of the user, and never cut into the turn in progress. For Claude, the start also stays put while the turn runs.
   const now = messages.findLastIndex(isUser), end = thinking ? now + 1 : messages.length;
   const from = messages.findIndex((m, i) => isUser(m) && (i >= end - KEEP_MESSAGES || i === now));
   const list = messages.slice(Math.max(from, 0));
   const last = list.findLastIndex(isUser);
-  return [new SystemMessage(SYSTEM), ...list.map((message, i) => {
+  return [new SystemMessage(extra ? SYSTEM + EXTRA_NOTE : SYSTEM), ...list.map((message, i) => {
     const type = message.getType();
     const m = type === 'ai' && Array.isArray(message.content) && !(thinking && i > last) ? inWords(message) : message;
     if (type === 'human' && i !== last) return new HumanMessage(withoutSetup(textOf(m))); // also drops the name, which some servers refuse
@@ -116,13 +119,13 @@ export function forModel(messages, { padToolCalls = false, thinking = false } = 
 const refusesThinking = (e) => e.status === 400 && /signature|thinking/i.test(e.message);
 
 /** getModel() → { chat, padToolCalls, thinking }: a LangChain chat model, looked up on each turn so it can change. */
-export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare: check = prepare, runTool: execute = runTool } = {}) {
+export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare: check = prepareAny, runTool: execute = runAny } = {}) {
   async function think(state, config) {
     const { chat, padToolCalls, thinking } = getModel();
     // On the last allowed round the model may not call tools, so the turn always ends in an answer.
     const lastRound = state.rounds >= MAX_ROUNDS - 1;
-    const model = chat.bindTools(toolSpecs, lastRound ? { tool_choice: 'none' } : undefined);
-    const ask = (thinking) => model.invoke(forModel(state.messages, { padToolCalls, thinking }), config);
+    const extra = extraSpecs(), model = chat.bindTools([...toolSpecs, ...extra], lastRound ? { tool_choice: 'none' } : undefined);
+    const ask = (thinking) => model.invoke(forModel(state.messages, { padToolCalls, thinking, extra: extra.length > 0 }), config);
     let reply = await ask(thinking).catch((e) => { if (thinking && refusesThinking(e)) return ask(false); throw e; });
     if (lastRound && reply.tool_calls?.length) reply = new AIMessage(textOf(reply) || 'I tried several steps and stopped before finishing. Tell me which part to do first.');
     return { messages: [reply], rounds: state.rounds + 1 };
@@ -133,8 +136,8 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
     const calls = state.messages.at(-1).tool_calls;
     const asks = [], refused = refusedIn(state.messages);
     for (const c of calls) {
-      const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: saidBy(state.messages) });
-      if (p.ask && !refused.has(aim(c))) asks.push({ id: c.id, tool: c.name, node: c.args?.node, ...p.ask });
+      const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: userSaid(state, config) });
+      if (p.ask && !refused.has(aim(c))) asks.push({ id: c.id, tool: c.name, node: toolByName(c.name) && c.args?.node, ...p.ask });
     }
     if (!asks.length) return { decisions: {} };
     // Named here because a browser, where the practice version runs, forgets the config after an await.
@@ -146,19 +149,19 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
     const turnStart = state.messages.findLastIndex(isUser);
     // Calls that worked in this turn. One that changes something makes earlier answers old, so those may run again.
     const done = new Set(), refused = refusedIn(state.messages);
-    const worked = (c) => { if (!toolByName(c.name)?.read && c.name !== 'call_method') done.clear(); done.add(keyOf(c)); };
+    const worked = (c) => { if (toolByName(c.name) && !toolByName(c.name).read && c.name !== 'call_method') done.clear(); done.add(keyOf(c)); };
     const made = new Map(state.messages.slice(turnStart, -1).flatMap((m) => m.tool_calls || []).map((c) => [c.id, c]));
     for (const m of state.messages.slice(turnStart, -1)) if (m.getType() === 'tool' && m.status !== 'error' && made.has(m.tool_call_id)) worked(made.get(m.tool_call_id));
     const out = [];
     for (const c of last.tool_calls) {
-      const label = toolByName(c.name)?.label || c.name;
-      const say = (status, text) => config.writer?.({ type: 'tool', id: c.id, name: c.name, label, args: c.args, status, text });
+      const { label, args: shown } = stepOf(c.name, c.args);
+      const say = (status, text) => config.writer?.({ type: 'tool', id: c.id, name: c.name, label, args: shown, status, text });
       let result;
       if (done.has(keyOf(c))) result = { ok: true, text: 'You already made this exact call in this turn, and its result is above. Do not call it again. Tell the user the result now.' };
       else if (state.decisions[c.id] === 'no' || refused.has(aim(c))) result = { ok: false, text: NO };
       else {
         say('running');
-        const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: saidBy(state.messages) });
+        const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: userSaid(state, config) });
         // Things may have changed while the user was deciding, so an unapproved risk still stops here.
         if (p.error) result = { ok: false, text: p.error };
         else if (p.ask && state.decisions[c.id] !== 'yes') result = { ok: false, text: 'This needs the approval of the user, and they have not given it.' };
@@ -190,8 +193,8 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
  * Runs one turn, or resumes a paused one, and reports it through emit():
  *   step { node }, token { text }, tool { id, label, status, text }, approval { asks }, answer { text }
  */
-export async function runTurn(graph, threadId, { text, decisions, setup, about = '', past = [], framed = false }, emit, signal) {
-  const config = { configurable: { thread_id: threadId, framed }, recursionLimit: 60, signal };
+export async function runTurn(graph, threadId, { text, decisions, setup, about = '', past = [], framed = false, outside = false }, emit, signal) {
+  const config = { configurable: { thread_id: threadId, framed, outside }, recursionLimit: 60, signal };
   let input;
   if (decisions) input = new Command({ resume: decisions });
   else {

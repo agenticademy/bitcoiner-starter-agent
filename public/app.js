@@ -6,6 +6,8 @@ import { walletButtons } from './wallet.js';
 import { initMemory } from './memory.js';
 import { drawScore, newAchievement } from './score.js';
 import { startCharacter } from './character.js';
+import { refreshTools } from './tools.js';
+import { offerTools } from './webmcp.js';
 import { dress, press } from './focus.js';
 import { framed, practice, server, setSites, tellReady } from './site.js';
 
@@ -371,6 +373,8 @@ showSite(site.allowed);
 initAgent({ action, planDialog, openModel });
 await initMemory();
 await refresh();
+refreshTools();
+offerTools();
 if (!practice) for (const d of (await api('/api/drafts')).drafts) if (Date.now() - d.at < 3600_000) showDraft(d); // after a reload
 
 const events = server.events();

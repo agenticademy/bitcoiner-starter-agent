@@ -8,6 +8,7 @@ import { GOALS, nextStep, plan } from './advisor.js';
 import { answer, needsOwnTab, onApprovals, pendingApprovals } from './approvals.js';
 import { buildGraph, runTurn } from './agent/graph.js';
 import { findSecret, secretWarning } from './agent/secrets.js';
+import { ExtraError, addressOf, chooseTools, connectServer, removeServer, restoreServers, serverList } from './agent/extra.js';
 import { prepare, runTool } from './agent/tools.js';
 import { KINDS, NETWORKS, NODES, TUNING, nodeById } from './catalog.js';
 import { getSecret, setSite } from './config.js';
@@ -77,6 +78,7 @@ const GET = {
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, note: p.note, keyUrl: p.keyUrl, custom: !!p.custom, saved: !!getSecret(id) })),
   }),
   '/api/site': async () => ({ sites: SITES, allowed: siteAllowed() }),
+  '/api/tools': async () => serverList(),
   '/api/drafts': async () => ({ drafts: listDrafts() }),
   '/api/memory': async () => memoryView(),
   '/api/memory/chat': async (q) => ({ messages: chatOf(q.id)?.messages || [] }),
@@ -124,6 +126,14 @@ const POST = {
   '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(); return { ok: answer(id, !!yes) }; },
   // The user's yes to showing this dashboard on the site. The framed page can only take it back.
   '/api/site': async ({ allow }, framed) => { if (allow && framed) throw new OwnTab(); setSite(!!allow); broadcast({ type: 'site', allowed: !!allow }); return { allowed: !!allow }; },
+  // Tools of others. Not from inside the site: a page around this one could cover it to trick a click.
+  '/api/tools/connect': async ({ url, token }, framed) => {
+    if (framed) throw new OwnTab();
+    if (HOSTS.has(new URL(addressOf(url)).host)) throw new ExtraError('That is this dashboard. The agent already has its tools.');
+    return connectServer({ url, token });
+  },
+  '/api/tools/choose': async (b, framed) => { if (framed) throw new OwnTab(); chooseTools(b); return { ok: true }; },
+  '/api/tools/remove': async (b, framed) => { if (framed) throw new OwnTab(); removeServer(b); return { ok: true }; },
   '/api/memory': async ({ on, about }) => { if (about && findSecret(String(about))) throw new NodeError('That looks like a secret, so I did not save it.'); return changeMemory({ on, about }); },
   '/api/memory/forget': async ({ id }) => { for (const c of id ? [{ id: String(id) }] : memoryView().chats) await graph.checkpointer.deleteThread(c.id); return forgetMemory(id && String(id)); },
   '/api/board/refresh': async () => board({ refresh: true }),
@@ -152,10 +162,11 @@ async function chat(req, res, body, framed) {
   turns.set(id, ctl);
   openSse(res);
   res.on('close', () => ctl.abort());
-  const past = chatOf(id)?.messages || [];
-  if (text) { keep(id, 'me', text); if (rememberFrom(text)) sse(res, { type: 'remembered' }); }
-  const say = (e) => { if (e.type === 'answer') keep(id, 'it', e.text); sse(res, e); };
-  try { await runTurn(graph, id, { text, decisions: body.decisions, about: aboutUser(), past, framed }, say, ctl.signal); }
+  // What another agent of the browser asks stays out of the user's memory, and does not get to see it.
+  const outside = !!body.outside, past = outside ? [] : chatOf(id)?.messages || [];
+  if (text && !outside) { keep(id, 'me', text); if (rememberFrom(text)) sse(res, { type: 'remembered' }); }
+  const say = (e) => { if (e.type === 'answer' && !outside) keep(id, 'it', e.text); sse(res, e); };
+  try { await runTurn(graph, id, { text, decisions: body.decisions, about: outside ? '' : aboutUser(), past, framed, outside }, say, ctl.signal); }
   catch (e) { if (!ctl.signal.aborted) { console.error('chat:', rawError(e)); sse(res, { type: 'error', text: explain(e) }); } }
   finally { if (turns.get(id) === ctl) turns.delete(id); res.end(); }
 }
@@ -235,7 +246,7 @@ const server = createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (res.headersSent) return res.end();
     if (e instanceof OwnTab) return json(res, 409, { error: e.message, ownTab: true });
-    const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError || e instanceof BoardError;
+    const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError || e instanceof BoardError || e instanceof ExtraError;
     if (!known && !(e instanceof Refused)) console.error(`${req.method} ${req.url.split('?')[0]}:`, e);
     return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.' });
   });
@@ -247,6 +258,7 @@ server.on('error', (e) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Bitcoiner Starter Agent is ready:  http://localhost:${PORT}\n  Keep this window open. Press Ctrl+C to close the dashboard; your nodes keep running.\n`);
   restoreModel();
+  restoreServers();
   keepScore(); setInterval(keepScore, 5 * 60_000).unref();
   if (process.env.BITCOINER_CHECK_UPDATES !== '0') { checkUpdates(); setInterval(checkUpdates, 24 * 3600_000).unref(); }
   if (process.argv.includes('--open')) {
