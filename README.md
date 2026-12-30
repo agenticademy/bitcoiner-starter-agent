@@ -105,7 +105,7 @@ The dashboard rewards keeping nodes up, counted on your computer:
 
 It keeps totals and each node's current run in `data/score.json`, not a history. The days come from Docker, so they count also while the dashboard is closed. A node you connected tells its own age if it can (Bitcoin Core and ord). LND and relays cannot, so open the dashboard at least once a day to keep their run.
 
-**The leaderboard is optional.** If you pick a name and join, the dashboard tells agenticademy.org which of your nodes are up and for how long, twice a day and when you refresh, signed with a key made for this alone. Everyone sees the name, points, longest run and number of achievements. The site counts by its own clock from the day you join. As this code is open, it is a friendly table and not proof.
+**The leaderboard is optional.** If you pick a name and join, the dashboard tells agenticademy.org which of your nodes are up and for how long, twice a day and when you refresh, signed with a key made for this alone. Everyone sees the name, points, longest run and number of achievements. The run each node is in when you join counts too, up to a year, and from then on the site counts by its own clock. It cannot check that first run, and this code is open, so it is a friendly table and not proof.
 
 ## Real money
 

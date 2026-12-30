@@ -74,9 +74,9 @@ async function leaderboard(pane, refresh = false) {
   pane.replaceChildren(...[
     !practice && (score.member ? member(pane, you) : joinForm(pane)),
     el('div.row', { style: 'justify-content:space-between;align-items:center' }, el('span', b.total === 1 ? '1 person' : `${num(b.total)} people`), again),
-    b.players.length ? el('table.board', el('thead', el('tr', ['', 'Name', 'Points since joining'].map((t) => el('th', { scope: 'col' }, t)), ['Longest run', 'Achievements'].map((t) => el('th.wide-only', { scope: 'col' }, t)))),
+    b.players.length ? el('table.board', el('thead', el('tr', ['', 'Name', 'Points'].map((t) => el('th', { scope: 'col' }, t)), ['Longest run', 'Achievements'].map((t) => el('th.wide-only', { scope: 'col' }, t)))),
       el('tbody', b.players.map((p) => row(p, you?.name === p.name)), you && !listed && row(you, true))) : el('p.muted', 'Nobody is here yet. The first place is free.'),
-    el('p.muted.small', 'Points and longest runs here count from the day each person joins. The dashboard is open source, so treat this as a friendly table and not as proof.'),
+    el('p.muted.small', 'The run a node is in when it joins counts too, up to a year. Nobody can check that part, and the dashboard is open source, so treat this as a friendly table and not as proof.'),
   ].filter(Boolean));
   clearInterval(clock); clock = setInterval(tick, 1000); tick();
 }
@@ -90,9 +90,9 @@ function joinForm(pane) {
 function member(pane, you) {
   const spot = el('div');
   return el('div.joining', el('div.row', { style: 'justify-content:space-between;align-items:center' },
-    el('span', 'You are ', el('b', score.member.name), you?.rank ? `, number ${num(you.rank)} with ${plural(you.points, 'point')} since you joined.` : '.'),
+    el('span', 'You are ', el('b', score.member.name), you?.rank ? `, number ${num(you.rank)} with ${plural(you.points, 'point')}.` : '.'),
     el('button.quiet', { onclick: (e) => busy(e.currentTarget, 'Leaving', async () => { await api('/api/board/leave', {}); await draw(); }, spot) }, 'Leave')),
-    you && score.points > you.points && el('p.muted.small', `Your ${plural(score.points, 'point')} on this computer also count the days your nodes were up before you joined. The leaderboard starts everyone from the day they join.`), spot);
+    you && score.points > you.points && el('p.muted.small', `This computer shows ${num(score.points)}. The leaderboard catches up twice a day and when you refresh, and it leaves out runs that ended before you joined.`), spot);
 }
 
 // ---------------------------------------------------------------- sharing: ordinary links to each service's own page, nothing is sent before the user posts
