@@ -23,7 +23,8 @@ export async function openMemory() {
 function draw() {
   const spot = el('div'), about = el('textarea', { rows: 5, maxLength: 3000, value: memory.about, placeholder: 'For example: I am new to Lightning. I want to run a mainnet node at home. Answer in Spanish.' });
   const change = (what, words) => (e) => busy(e.currentTarget, words, async () => { memory = await api('/api/memory', what()); label(); draw(); }, spot);
-  const goes = el('p.muted.small', `It stays ${WHERE}. The agent reads what you write here, and the conversation you have open, so with an API key both go to your provider with each message. With a free model, nothing leaves your computer.`);
+  // Coding tools connect over MCP, which has no memory in it: src/mcp.js.
+  const goes = el('p.muted.small', `It stays ${WHERE}. With an API key, what you write here and the recent messages of the open conversation go to your provider each time you write to me, which adds a little to the cost. With a free model they never leave your computer. A coding tool does not get any of it.`);
   if (!memory.on) {
     setDialog(el('p', 'With memory on, I know what you tell me about yourself, and our conversations are still here when you come back.'), goes, spot,
       el('div.end', memory.chats.length > 0 && forgetAll(spot), el('button.primary', { onclick: change(() => ({ on: true }), 'Turning it on') }, 'Turn on memory')));
