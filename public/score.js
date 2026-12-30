@@ -1,7 +1,7 @@
 // Points and achievements for keeping nodes up, the leaderboard, and sharing them. The counting is
 // in src/score-rules.js, on the user's own computer. Nothing is sent before they join or share.
 import { $, alertBox, api, busy, el, lasts, num, openDialog, setDialog } from './ui.js';
-import { practice } from './site.js';
+import { pointsInBar, practice, tellPoints } from './site.js';
 import { react } from './character.js';
 
 const PAGE = 'https://agenticademy.org/en/utilities/bitcoiner-agent';
@@ -14,6 +14,8 @@ export async function drawScore(now = false) {
   at = Date.now();
   try { score = await api('/api/score'); } catch { return; }
   $('#score-label').textContent = score.points ? plural(score.points, 'point') : 'Achievements';
+  $('#score-button').classList.toggle('scored', score.points > 0);
+  tellPoints(score.points);
 }
 export function newAchievement({ name }) {
   react('done'); drawScore(true);
@@ -22,6 +24,7 @@ export function newAchievement({ name }) {
   setTimeout(() => spot.remove(), 12_000);
 }
 $('#score-button').addEventListener('click', () => openScore());
+pointsInBar({ took: () => { $('#score-button').hidden = true; if (score) tellPoints(score.points); }, open: () => openScore() });
 
 export async function openScore(which = tab) {
   tab = which;

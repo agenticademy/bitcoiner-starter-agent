@@ -87,6 +87,12 @@ Made-up nodes earn nothing, so the practice version only shows what there is to 
 - `GET` gives `{ total, players: [{ rank, name, points, best, badges }] }`.
 - `POST` takes one message from a dashboard's own server, `{ v: 1, id, at, do, name, up: [{ id, for }], synced }`, where `do` is `join`, `in` or `leave`, `id` is an Ed25519 public key (base64url), and `for` is seconds. The header `X-Signature` signs the body. It answers `{ board, you }`, or `{ error }` with one of the codes in `src/score.js`.
 
+The points button can be in the site's bar. Every message goes between the site's page and the frame, on the same origin, and the practice page passes them on to and from the visitor's own dashboard:
+
+- The frame sends `{ from: 'bitcoiner-starter-agent', v: 1, type: 'points', points }` at the start and when it looks again, about once a minute. `points` is the total, 0 in the practice version, or `null` while an older dashboard shows, which keeps its own button.
+- The site answers `{ from: 'agenticademy', type: 'bar' }`, and sends it once when it starts. The dashboard then hides its own button.
+- `{ from: 'agenticademy', type: 'points' }` opens the points and the leaderboard.
+
 The site counts the points itself with a copy of `src/score-rules.js`. `BITCOINER_BOARD` points a dashboard to another address, to develop that side.
 
 ## How the practice version works
@@ -107,7 +113,7 @@ It is the same page and the same agent, in one bundle for the browser: `public/`
 
 It asks `http://localhost:2009` for one picture, without being able to read the answer. Chrome, Edge and Firefox ask the visitor first if the site may reach apps on this device. If something answers, it shows `http://localhost:2009/embed` in a frame. That page asks for an approval, once per computer, in the dashboard's own tab. Then it covers the practice version. **Stop**, at the bottom of the dashboard, takes the approval back.
 
-**Why a frame.** The other way, a page of the site calling the dashboard's API, would hand every answer of the nodes, every chat and every action to the site's own scripts. In a frame, the browser itself keeps the site out: it cannot read the dashboard, call its server or press its buttons. The site learns only which steps of the setup are done: `{ from: 'bitcoiner-starter-agent', v: 1, state: 'ready', done: { docker, bitcoin, blocks, lightning, model } }`, or `state: 'needs-approval'`.
+**Why a frame.** The other way, a page of the site calling the dashboard's API, would hand every answer of the nodes, every chat and every action to the site's own scripts. In a frame, the browser itself keeps the site out: it cannot read the dashboard, call its server or press its buttons. The site learns only which steps of the setup are done: `{ from: 'bitcoiner-starter-agent', v: 1, state: 'ready', done: { docker, bitcoin, blocks, lightning, model } }`, or `state: 'needs-approval'`. It also gets the total points, for a button in its bar (see [Achievements](#achievements-and-the-leaderboard)).
 
 **What does not work from the site.** Deleting data, approving anything that changes a mainnet node, connecting a server of tools, using the tools of such a server, and every payment button of the mainnet Lightning node. A page around the dashboard could cover it to trick a click, so the server refuses these from the frame, and the page offers **Open in its own tab**.
 

@@ -71,6 +71,7 @@ export function top(box) {
 // ---------------------------------------------------------------- finding the visitor's own dashboard
 
 let frame = null, live = false, timer = null, tries = 0;
+let bar = false, points = null; // the site's bar has the points button, and what their own dashboard says for it
 // The frame never moves in the page, because a frame that moves loads again. Only its size changes.
 const own = el('div.live', el('button.quiet', { onclick: () => { drop(); say('Press Look for it when you want to go on.'); } }, 'Not now'));
 document.body.append(own);
@@ -105,13 +106,30 @@ function show() {
   say('Found it.');
   timer = setTimeout(() => { if (!live) { drop(); say('Something answers there, but it does not show itself here. Open it in its own tab.'); } }, 15000);
 }
+const tellSite = () => { if (parent !== window) parent.postMessage({ from: 'bitcoiner-starter-agent', v: 1, type: 'points', points }, location.origin); };
+const pass = (type) => frame?.contentWindow.postMessage({ from: 'agenticademy', type }, HOME);
+// What the site's bar says, for their own dashboard. For the practice one: pointsInBar() in public/site.js.
+function fromBar(e) {
+  if (e.source !== parent || parent === window || e.origin !== location.origin || e.data?.from !== 'agenticademy') return;
+  if (e.data.type === 'bar') bar = true;
+  if (e.data.type === 'points' && live) pass('points');
+}
+addEventListener('message', fromBar);
+globalThis.earlyMessages?.forEach(fromBar);
 addEventListener('message', (e) => {
   if (e.origin !== HOME || e.source !== frame?.contentWindow || e.data?.from !== 'bitcoiner-starter-agent') return;
+  if (e.data.type === 'points') {
+    points = Number.isSafeInteger(e.data.points) ? e.data.points : null;
+    if (bar) pass('bar');
+    if (live) tellSite();
+    return;
+  }
   clearTimeout(timer);
   store('connected', '1');
   if (e.data.state === 'needs-approval') { own.className = 'live ask'; return; }
   if (e.data.state !== 'ready' || live) return;
   live = true;
+  tellSite();
   own.className = 'live all';
   react('done');
 });

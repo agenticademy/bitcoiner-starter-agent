@@ -218,6 +218,7 @@ html:has(.live.all) { overflow: hidden; } .live.all { display: block; position: 
 .chats { list-style: none; padding: 0; display: grid; gap: 4px; max-height: 34vh; overflow-y: auto; scrollbar-width: thin; } .chats li { display: flex; gap: 4px; } .chats li > :first-child { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 12px; text-align: left; } .chats b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; } .chats span { color: var(--muted); font-size: 12px; } .chats [aria-current=true] { border-color: var(--orange); }
 /* Points, achievements and the leaderboard */
 .score-button { flex: none; display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; }
+.score-button.scored { background: var(--orange); border-color: var(--orange); color: #16110a; font-weight: 650; animation: hear 2.2s ease-out infinite; }
 .score { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 18px; }
 .score .big { font: 600 34px/1.1 var(--mono); letter-spacing: -1px; } .score .big small { font: 14px var(--sans); letter-spacing: 0; color: var(--muted); margin-left: 8px; }
 .dialog-body h3 { font-size: 14px; font-weight: 650; }
