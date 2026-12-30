@@ -17,7 +17,7 @@ import { connectFound, connectNew, findNodes, lookAgain, wanted } from './finder
 import { OtherError } from './other.js';
 import { listDrafts, onDraft } from './psbt.js';
 import { logs } from './docker.js';
-import { BoardError, board, join, leave, scoreView, tick, track } from './score.js';
+import { BoardError, board, join, leave, scoreView, tick, track, useTor } from './score.js';
 import { OWN_TAB, siteAllowed, sites } from './site.js';
 import { wallet, WalletError } from './lightning.js';
 import { harness, harnessGuide, mcpHandler } from './mcp.js';
@@ -145,6 +145,7 @@ const POST = {
   '/api/board/refresh': async () => board({ refresh: true }),
   '/api/board/join': async ({ name }) => { counted(await snapshot(0)); return join(name); },
   '/api/board/leave': async () => { await leave(); return { ok: true }; },
+  '/api/board/tor': async ({ on }) => { await useTor(on === true); return { ok: true }; },
   '/api/model/key': async (b) => ({ model: await connectKey(b) }),
   '/api/model/list': async ({ provider, baseURL, apiKey }) => {
     if (!PROVIDERS[provider]) throw new ModelError('Unknown provider.');

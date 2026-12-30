@@ -85,7 +85,7 @@ They could also sign in there without a key. For that the site serves `/elevenla
 Made-up nodes earn nothing, so the practice version only shows what there is to earn, and the real leaderboard. The site serves it at `/api/node-scores`:
 
 - `GET` gives `{ total, players: [{ rank, name, points, best, badges }] }`.
-- `POST` takes one message from a dashboard's own server, `{ v: 1, id, at, do, name, up: [{ id, for }], synced }`, where `do` is `join`, `in` or `leave`, `id` is an Ed25519 public key (base64url), and `for` is seconds. The header `X-Signature` signs the body. It answers `{ board, you }`, or `{ error }` with one of the codes in `src/score.js`.
+- `POST` takes one message from a dashboard's own server, `{ v: 1, id, at, do, name, up: [{ id, for }], synced }`, where `do` is `join`, `in` or `leave`, `id` is an Ed25519 public key (base64url), and `for` is seconds. The header `X-Signature` signs the body. It answers `{ board, you }`, or `{ error }` with one of the codes in `src/score.js`. The site does not read the address a message comes from. If the user chose Tor, the dashboard's server sends all of this through it (`src/tor.js`).
 
 The points button can be in the site's bar. Every message goes between the site's page and the frame, on the same origin, and the practice page passes them on to and from the visitor's own dashboard:
 
