@@ -109,7 +109,7 @@ It asks `http://localhost:2009` for one picture, without being able to read the 
 
 **Why a frame.** The other way, a page of the site calling the dashboard's API, would hand every answer of the nodes, every chat and every action to the site's own scripts. In a frame, the browser itself keeps the site out: it cannot read the dashboard, call its server or press its buttons. The site learns only which steps of the setup are done: `{ from: 'bitcoiner-starter-agent', v: 1, state: 'ready', done: { docker, bitcoin, blocks, lightning, model } }`, or `state: 'needs-approval'`.
 
-**What does not work from the site.** Deleting data, approving anything that changes a mainnet node, connecting a node or a server of tools, using the tools of such a server, and every payment button of the mainnet Lightning node. A page around the dashboard could cover it to trick a click, so the server refuses these from the frame, and the page offers **Open in its own tab**.
+**What does not work from the site.** Deleting data, approving anything that changes a mainnet node, connecting a server of tools, using the tools of such a server, and every payment button of the mainnet Lightning node. A page around the dashboard could cover it to trick a click, so the server refuses these from the frame, and the page offers **Open in its own tab**.
 
 ## Tested browsers
 

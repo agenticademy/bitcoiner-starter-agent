@@ -39,6 +39,10 @@ export function setServers(servers) { config.servers = servers; write(FILE, conf
 export const getSite = () => config.site;
 export function setSite(allowed) { config.site = { allowed, at: new Date().toISOString() }; write(FILE, config); }
 
+/** Other computers where the dashboard looks for new nodes by itself: { "ana@mini": { not: [ids the user took off] } }. */
+export const getComputers = () => config.computers || {};
+export function setComputer(host, value) { config.computers = { ...getComputers(), [host]: value }; write(FILE, config); }
+
 /** Points and achievements: data/score.json, written by score.js. */
 const SCORE = path.join(DATA, 'score.json');
 export const getScore = () => read(SCORE, {});

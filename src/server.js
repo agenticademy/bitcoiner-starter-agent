@@ -11,9 +11,9 @@ import { findSecret, secretWarning } from './agent/secrets.js';
 import { ExtraError, addressOf, chooseTools, connectServer, removeServer, restoreServers, serverList } from './agent/extra.js';
 import { prepare, runTool } from './agent/tools.js';
 import { KINDS, NETWORKS, NODES, TUNING, nodeById } from './catalog.js';
-import { getSecret, setSite } from './config.js';
+import { getComputers, getSecret, setSite } from './config.js';
 import { ConnectError, connectNode, connectionOf, disconnectNode } from './connected.js';
-import { connectFound, findNodes } from './finder.js';
+import { connectFound, connectNew, findNodes, lookAgain, wanted } from './finder.js';
 import { OtherError } from './other.js';
 import { listDrafts, onDraft } from './psbt.js';
 import { logs } from './docker.js';
@@ -58,6 +58,8 @@ const mcp = mcpHandler({ version: VERSION, onActivity: broadcast });
 // ---------------------------------------------------------------- what the page asks for
 
 const counted = (s) => { for (const a of track(s)) broadcast({ type: 'achievement', ...a }); };
+const running = async () => (await snapshot(0)).nodes.filter((x) => x.container === 'running').map((x) => x.id);
+async function newNodes() { try { if ((await connectNew(running)).length) forget(); } catch (e) { console.error('nodes:', e.message); } }
 async function keepScore() { try { for (const a of await tick(await snapshot())) broadcast({ type: 'achievement', ...a }); } catch (e) { console.error('score:', e.message); } }
 const modelInfo = () => ({ active: activeModel()?.info || null, local: localState(), harness: { ...harness, connected: Date.now() - harness.lastSeen < 10 * 60000 && !!harness.name } });
 class Refused extends Error {}
@@ -79,6 +81,7 @@ const GET = {
   }),
   '/api/site': async () => ({ sites: SITES, allowed: siteAllowed() }),
   '/api/tools': async () => serverList(),
+  '/api/computers': async () => ({ computers: getComputers() }),
   '/api/drafts': async () => ({ drafts: listDrafts() }),
   '/api/memory': async () => memoryView(),
   '/api/memory/chat': async (q) => ({ messages: chatOf(q.id)?.messages || [] }),
@@ -110,19 +113,22 @@ const POST = {
     try { return { result: await callMethod(node, method, list) }; } catch (e) { throw new NodeError(e.message); }
   },
   // Nodes the user already runs. The agent has no tool for this: only a person types a password.
-  '/api/connect': async ({ node, ...how }, framed) => {
-    if (framed) throw new OwnTab(); // no password is typed inside another page
+  // It works inside the site too: the browser keeps the site from reading what is typed here, and a
+  // connected node is only ever looked at.
+  '/api/connect': async ({ node, ...how }) => {
     const n = mustFind(node), now = (await snapshot(0)).nodes.find((x) => x.id === node);
     if (now.container === 'running') throw new NodeError(`Stop ${node} here first. A card shows one node: the one in this dashboard, or yours.`);
     await connectNode(n, how); forget(); return { ok: true };
   },
   // Looks for them, here or on the one computer the user names, and connects what they choose.
-  '/api/find': async ({ host }, framed) => {
-    if (framed) throw new OwnTab(); // the site never learns the name of another computer, or picks one
-    return findNodes(host, (await snapshot(0)).nodes.filter((x) => x.container === 'running').map((x) => x.id));
+  '/api/find': async ({ host }) => findNodes(host, await running()),
+  '/api/find/connect': async ({ id, replace, look, host }) => {
+    const connected = connectFound(String(id), !!replace);
+    if (host && look !== undefined) lookAgain(host, look);
+    forget(); return { connected };
   },
-  '/api/find/connect': async ({ id, replace }, framed) => { if (framed) throw new OwnTab(); const connected = connectFound(String(id), !!replace); forget(); return { connected }; },
-  '/api/disconnect': async ({ node }) => { disconnectNode(mustFind(node)); forget(); return { ok: true }; },
+  '/api/find/again': async ({ host, look }) => { lookAgain(host, look); return { computers: getComputers() }; },
+  '/api/disconnect': async ({ node }) => { const n = mustFind(node); wanted(node, false); disconnectNode(n); forget(); return { ok: true }; },
   '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(); return { ok: answer(id, !!yes) }; },
   // The user's yes to showing this dashboard on the site. The framed page can only take it back.
   '/api/site': async ({ allow }, framed) => { if (allow && framed) throw new OwnTab(); setSite(!!allow); broadcast({ type: 'site', allowed: !!allow }); return { allowed: !!allow }; },
@@ -197,7 +203,7 @@ async function handle(req, res) {
   if (!allowed(req, route)) return json(res, 403, { error: 'This dashboard only answers this computer.' });
   if (route === '/mcp') return serveMcp(req, res);
   if (req.method === 'GET') {
-    if (route === '/api/events') { openSse(res); pages.add(res); sse(res, { type: 'hello' }); const beat = setInterval(() => res.write(': beat\n\n'), 25000); res.on('close', () => { pages.delete(res); clearInterval(beat); }); return undefined; }
+    if (route === '/api/events') { openSse(res); pages.add(res); sse(res, { type: 'hello' }); newNodes(); const beat = setInterval(() => res.write(': beat\n\n'), 25000); res.on('close', () => { pages.delete(res); clearInterval(beat); }); return undefined; }
     const w = /^\/api\/wallet\/([a-z0-9-]+)\/(activity|invoice|peers)$/.exec(route);
     if (w && connectionOf(w[1])) throw new NodeError('This is a node you connected, and I only look at it.');
     if (w) return json(res, 200, await wallet(w[1], w[2], Object.fromEntries(url.searchParams)));
@@ -248,7 +254,7 @@ const server = createServer((req, res) => {
     if (e instanceof OwnTab) return json(res, 409, { error: e.message, ownTab: true });
     const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError || e instanceof BoardError || e instanceof ExtraError;
     if (!known && !(e instanceof Refused)) console.error(`${req.method} ${req.url.split('?')[0]}:`, e);
-    return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.' });
+    return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.', ...(e instanceof OtherError && e.command ? { command: e.command } : {}) });
   });
 });
 server.on('error', (e) => {
@@ -257,8 +263,7 @@ server.on('error', (e) => {
 });
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Bitcoiner Starter Agent is ready:  http://localhost:${PORT}\n  Keep this window open. Press Ctrl+C to close the dashboard; your nodes keep running.\n`);
-  restoreModel();
-  restoreServers();
+  restoreModel(); newNodes(); restoreServers();
   keepScore(); setInterval(keepScore, 5 * 60_000).unref();
   if (process.env.BITCOINER_CHECK_UPDATES !== '0') { checkUpdates(); setInterval(checkUpdates, 24 * 3600_000).unref(); }
   if (process.argv.includes('--open')) {
