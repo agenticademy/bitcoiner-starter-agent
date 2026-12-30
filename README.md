@@ -117,7 +117,7 @@ The dashboard rewards keeping nodes up, counted on your computer:
 
 It keeps totals and each node's current run in `data/score.json`, not a history. The days come from Docker, so they count also while the dashboard is closed. A node you connected tells its own age if it can (Bitcoin Core and ord). LND and relays cannot, so open the dashboard at least once a day to keep their run.
 
-**The leaderboard is optional.** If you pick a name and join, the dashboard tells agenticademy.org which of your nodes are up and for how long, twice a day and when you refresh, signed with a key made for this alone. Everyone sees the name, points, longest run and number of achievements. The site counts by its own clock from the day you join. As this code is open, it is a friendly table and not proof.
+**The leaderboard is optional.** If you pick a name and join, the dashboard tells agenticademy.org which of your nodes are up and for how long, twice a day and when you refresh, signed with a key made for this alone. Everyone sees the name, points, longest run and number of achievements. The run each node is in when you join counts too, up to a year, and from then on the site counts by its own clock. It cannot check that first run, and this code is open, so it is a friendly table and not proof.
 
 ## Real money
 
@@ -137,7 +137,7 @@ It keeps totals and each node's current run in `data/score.json`, not a history.
 - Press the space bar to talk. Your browser turns speech into text and reads the answers aloud, and some browsers send the sound to their own service for that. If you add an ElevenLabs key, the answers go to ElevenLabs to be read, and the key stays in that tab until you close it.
 - If you connect an MCP server, it gets what the agent sends to it after your yes, and its operator sees your IP address. The dashboard also contacts it when it starts, to read its list of tools.
 - Bitcoin mainnet and test nodes connect to other nodes over the internet, so those nodes see your IP address.
-- With memory on, what you wrote about yourself goes to your model with each message, so with an API key it goes to that provider.
+- With memory on, what you wrote about yourself and the recent messages of the open conversation go to your model with each message. With an API key they go to that provider and add a little to the cost. With a free model they stay on your computer. A coding tool does not get the memory.
 - Nothing goes to the leaderboard unless you join it. Then agenticademy.org gets a name, which nodes are up and for how long. Never addresses, amounts or messages. **Leave** deletes your entry from the table; older copies of the file stay in a private history.
 - Your choices, keys, memory and models live in `data/`, which git ignores.
 
