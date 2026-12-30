@@ -19,7 +19,7 @@ import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/
 import * as z from 'zod';
 import { brief } from '../advisor.js';
 import { snapshot } from '../nodes.js';
-import { SYSTEM, withSetup, withoutSetup } from './prompt.js';
+import { SYSTEM, aboutBlock, withSetup, withoutSetup } from './prompt.js';
 import { TOOLS, amountsIn, hintsFor, prepare, runTool, toolByName } from './tools.js';
 
 // LangChain sends conversations to LangSmith when these are set in the terminal. Never from here.
@@ -190,20 +190,22 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
  * Runs one turn, or resumes a paused one, and reports it through emit():
  *   step { node }, token { text }, tool { id, label, status, text }, approval { asks }, answer { text }
  */
-export async function runTurn(graph, threadId, { text, decisions, setup, framed = false }, emit, signal) {
+export async function runTurn(graph, threadId, { text, decisions, setup, about = '', past = [], framed = false }, emit, signal) {
   const config = { configurable: { thread_id: threadId, framed }, recursionLimit: 60, signal };
   let input;
   if (decisions) input = new Command({ resume: decisions });
   else {
     // A new message while an approval waits means the user moved on: answer the open calls with a no.
     const now = await graph.getState(config);
+    // A conversation from before a restart goes on from its words.
+    if (past.length && !now.values?.messages?.length) await graph.updateState(config, { messages: past.map((m) => (m.who === 'me' ? new HumanMessage(m.text) : new AIMessage(m.text))) }, 'tell');
     if (now.next.length) {
       const last = now.values.messages?.at(-1);
       if (last?.tool_calls?.length) {
         await graph.updateState(config, { messages: last.tool_calls.map((c) => new ToolMessage({ content: 'The user did not answer and wrote something else.', tool_call_id: c.id, name: c.name })), decisions: {} }, 'act');
       }
     }
-    input = { messages: [new HumanMessage(withSetup((setup ?? brief(await snapshot())) + hintsFor(text), text))], rounds: 0, decisions: {}, corrected: false };
+    input = { messages: [new HumanMessage(withSetup((setup ?? brief(await snapshot())) + aboutBlock(about) + hintsFor(text), text))], rounds: 0, decisions: {}, corrected: false };
   }
   // Once there is a transaction, words are shown only after their amounts are checked.
   const checked = saidByTools((await graph.getState(config)).values?.messages || []).length > 0;

@@ -35,6 +35,16 @@ export function setModel(model) { config.model = model; write(FILE, config); }
 export const getSite = () => config.site;
 export function setSite(allowed) { config.site = { allowed, at: new Date().toISOString() }; write(FILE, config); }
 
+/** Points and achievements: data/score.json, written by score.js. */
+const SCORE = path.join(DATA, 'score.json');
+export const getScore = () => read(SCORE, {});
+export const setScore = (value) => write(SCORE, value);
+
+/** What the agent remembers, if the user turned it on: data/memory.json, written by memory.js. */
+const MEMORY = path.join(DATA, 'memory.json');
+export const getMemory = () => read(MEMORY, {});
+export const setMemory = (value) => write(MEMORY, value);
+
 export const getSecret = (name) => read(SECRETS, {})[name];
 export function setSecret(name, value) {
   const all = read(SECRETS, {});

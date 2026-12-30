@@ -6,7 +6,9 @@ import { KINDS, NETWORKS, NODES, TUNING, nodeById } from '../src/catalog.js';
 import { buildGraph, runTurn } from '../src/agent/graph.js';
 import { findSecret, secretWarning } from '../src/agent/secrets.js';
 import { prepare, runTool } from '../src/agent/tools.js';
+import { aboutUser, changeMemory, chatOf, forget as forgetMemory, keep, memoryView, rememberFrom } from '../src/memory.js';
 import { NodeError, snapshot } from '../src/nodes.js';
+import { achievementsOf, emptyBook } from '../src/score-rules.js';
 import { RPC, callMethod, methodOf, riskFor } from '../src/rpc/index.js';
 import { logs } from './docker.js';
 import { connectLocal, disconnectLocal, localState, offers, onLocal, removeLocal, stopLocal } from './model.js';
@@ -25,6 +27,19 @@ onLocal((state) => tell({ type: 'local', state }));
 const graph = buildGraph(() => model || phrases, { prepare: check });
 const modelInfo = () => ({ active: model?.info || null, local: localState(), harness: { connected: false } });
 
+// Made-up nodes earn nothing, so there is no score here. The leaderboard is the real one, to look at.
+let last = null, asked = 0;
+const EVERY = 5 * 60_000;
+async function board(refresh) {
+  if (!last || (refresh && Date.now() - asked >= EVERY)) {
+    let r = null;
+    try { r = await fetch('/api/node-scores'); } catch { /* no internet */ }
+    if (!r?.ok) throw new NodeError(r?.status === 503 ? 'The leaderboard is not open right now.' : 'I cannot reach the leaderboard. Try again later.');
+    last = { ...(await r.json()), you: null }; asked = Date.now();
+  }
+  return { ...last, wait: Math.max(0, asked + EVERY - Date.now()) };
+}
+
 const GET = {
   '/api/status': async () => { const s = await snapshot(1000); return { ...s, next: nextStep(s), model: modelInfo(), approvals: [] }; },
   '/api/catalog': async () => ({
@@ -35,9 +50,16 @@ const GET = {
   '/api/logs': async (q) => ({ text: await logs(q.node, 200) }),
   '/api/methods': async (q) => ({ version: RPC[q.kind].version, methods: RPC[q.kind].methods.map((m) => ({ ...m, risk: riskFor(q.kind, m.name) })) }),
   '/api/models': async () => ({ offers: await offers(), ...modelInfo(), harnesses: [], providers: (await keys()).providers() }),
+  '/api/memory': async () => memoryView(),
+  '/api/memory/chat': async (q) => ({ messages: chatOf(q.id)?.messages || [] }),
+  '/api/score': async () => ({ points: 0, best: 0, nodes: [], achievements: achievementsOf(emptyBook()), member: null }),
+  '/api/board': async () => board(),
   '/api/site': async () => ({ sites: ['https://agenticademy.org'], allowed: false }),
 };
 const POST = {
+  '/api/memory': async ({ on, about }) => { if (about && findSecret(String(about))) throw new NodeError('That looks like a secret, so I did not save it.'); return changeMemory({ on, about }); },
+  '/api/memory/forget': async ({ id }) => { for (const c of id ? [{ id }] : memoryView().chats) await graph.checkpointer.deleteThread(c.id); return forgetMemory(id); },
+  '/api/board/refresh': async () => board(true),
   '/api/act': async ({ tool, args, yes }) => {
     const p = await check(tool, args, { person: true });
     if (p.error) throw new NodeError(p.error);
@@ -67,7 +89,11 @@ function chat({ thread, text = '', decisions }, signal) {
     async start(out) {
       const send = (e) => { try { out.enqueue(encode.encode(`data: ${JSON.stringify(e)}\n\n`)); } catch { /* the visitor pressed Stop */ } };
       if (secret) send({ type: 'secret', text: secretWarning(secret).replace('I did not send it to the model or save it.', 'I did not read or save it.') });
-      else try { await runTurn(graph, thread, { text, decisions, setup: `${NOTE}\n${brief(await snapshot(0))}` }, send, signal); }
+      else try {
+        const past = chatOf(thread)?.messages || [];
+        if (text) { keep(thread, 'me', text); if (rememberFrom(text)) send({ type: 'remembered' }); }
+        await runTurn(graph, thread, { text, decisions, about: aboutUser(), past, setup: `${NOTE}\n${brief(await snapshot(0))}` }, (e) => { if (e.type === 'answer') keep(thread, 'it', e.text); send(e); }, signal);
+      }
       catch (e) { if (!signal?.aborted) { console.error(e); send({ type: 'error', text: model?.info.source === 'key' ? (await keys()).explain(e) : `The agent stopped: ${String(e.message).split('\n')[0].slice(0, 200)}` }); } }
       try { out.close(); } catch { /* already gone */ }
     },
