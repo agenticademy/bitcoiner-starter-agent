@@ -14,9 +14,9 @@ import { framed, practice, server, setSites, tellReady } from './site.js';
 export let status = null;
 export let catalog = null;
 const STATE = { ok: 'Synced', syncing: 'Syncing', starting: 'Starting', stopping: 'Stopping', attention: 'Needs a look', error: 'Problem', wallet: 'Needs you', off: 'Off' };
-const stateText = (n) => (n.kind === 'nostr' && n.state === 'ok' ? 'Online' : n.network === 'regtest' && n.state === 'ok' ? 'Running' : STATE[n.state]);
-const SIDES = { left: ['bitcoin', 'nostr'], right: ['lightning', 'ord'] };
-const INFO = { bitcoin: 'Bitcoin', lightning: 'Lightning', ord: 'ord', nostr: 'Nostr' };
+const stateText = (n) => (n.kind === 'tor' && n.state === 'ok' ? (n.relay ? 'Relaying' : 'Connected') : n.kind === 'nostr' && n.state === 'ok' ? 'Online' : n.network === 'regtest' && n.state === 'ok' ? 'Running' : STATE[n.state]);
+const SIDES = { left: ['bitcoin', 'nostr', 'tor'], right: ['lightning', 'ord'] };
+const INFO = { bitcoin: 'Bitcoin', lightning: 'Lightning', ord: 'ord', nostr: 'Nostr', tor: 'Tor' };
 const lower = (t) => t[0].toLowerCase() + t.slice(1); // keeps names like Bitcoin as they are
 
 // ---------------------------------------------------------------- cards
@@ -45,6 +45,11 @@ const BODY = {
     el('dl.facts', fact('Inscriptions', num(n.inscriptions)), fact('Runes', num(n.runes)), fact('Indexes', Object.entries(n.indexes).filter(([, on]) => on).map(([k]) => k).join(', ')), fact('Software', n.version)),
   ],
   nostr: (n) => n.name && [el('dl.facts', fact('Name', n.name), !n.connected && fact('Address', `ws://localhost:${n.port}`), fact('Supports NIPs', n.nips?.join(', ')), fact('Software', n.version))],
+  tor: (n) => n.connectedTor && [
+    el('dl.facts', fact('Runs as', n.relay ? 'Relay, never an exit' : 'Private connection'), n.relay && fact('Reached from the internet', n.relay.reached ? 'Yes' : 'Not yet'), n.relay && fact('Port to forward', `TCP ${n.relay.port}`),
+      n.relay && fact('This month', `${bytes(n.relay.monthBytes)} of ${gb(n.settings.relay_gb_month)}`), fact('Received', bytes(n.readBytes)), fact('Sent', bytes(n.writtenBytes)), fact('Address', `socks5://localhost:${n.port}`), fact('Software', n.version)),
+    !(practice && n.relay) && el('p.note', n.relay ? 'It earns points while the internet reaches it.' : 'The leaderboard and the look for new versions go through it. Your other nodes and your browser do not.'),
+  ],
 };
 
 /** The one number that says how a node is doing, for a closed card. */
@@ -53,6 +58,7 @@ const FIGURE = {
   lightning: (n) => n.height !== undefined && [num(n.localSat + n.onchainSat), el('small', ' sats')],
   ord: (n) => n.height !== undefined && num(n.height),
   nostr: () => false,
+  tor: () => false,
 };
 const URGENT = ['attention', 'error', 'wallet'];
 /** The line that always shows: name, and either its number or, when it is not fine, what is up with it. */
@@ -159,6 +165,10 @@ function tour() {
   return steps.every(([, done]) => done) ? null : stepper(steps);
 }
 
+/** Tor before anything else, for who wants it, and what it does not hide. */
+const torFirst = (f) => el('div.first', el('p', f.text), el('div.actions', el('button', { onclick: (e) => action(f.do, f.args, e.currentTarget) }, f.label)),
+  el('details', el('summary.muted', { style: 'cursor:pointer' }, 'Who still sees your internet address'), el('ul', f.still.map((s) => el('li', s)))));
+
 function drawNext() {
   if (practice?.guide.draw($('#next'))) return;
   const n = status.next, box = $('#next'), key = JSON.stringify([n, tour()?.textContent]);
@@ -166,7 +176,7 @@ function drawNext() {
   box.dataset.key = key;
   box.className = `next ${n.level}`;
   box.replaceChildren(...[
-    tour(), el('h3', n.title), n.text && el('p', n.text), n.steps && el('ol', n.steps.map((s) => el('li', s))), n.command && command(n.command),
+    tour(), el('h3', n.title), n.first && torFirst(n.first), n.text && el('p', n.text), n.steps && el('ol', n.steps.map((s) => el('li', s))), n.command && command(n.command),
     (n.button || n.action || n.ask || n.model || n.connect) && el('div.actions',
       n.button && el('a.button.primary', { href: n.button.url, target: '_blank', rel: 'noopener' }, n.button.label),
       n.docs && n.docs !== n.button?.url && el('a.button', { href: n.docs, target: '_blank', rel: 'noopener' }, n.docsLabel || 'Official guide'),
@@ -211,7 +221,7 @@ function startFlow(n, button) {
   const spot = el('div');
   const go = el('button.primary', { onclick: async () => { closeDialog(); await action('start_node', { node: n.id, mode }); } }, 'Start');
   openDialog(`Start ${n.label}`, [
-    el('p.muted', `${catalog.networks[n.network]?.label || 'This'} is ${catalog.networks[n.network]?.about || 'a relay for this computer'}.`),
+    el('p.muted', `${catalog.networks[n.network]?.label || 'This'} is ${catalog.networks[n.network]?.about || (n.kind === 'tor' ? 'a door to the Tor network for this computer' : 'a relay for this computer')}.`),
     ...modes.map(([id, m]) => el('label.check', el('input', { type: 'radio', name: 'mode', checked: id === mode, onchange: () => { mode = id; } }), el('span', el('b', m.label), ` ${m.estimate ? 'about ' : ''}${gb(m.sizeGB)}`, el('br'), el('span.muted', `${m.about[0].toUpperCase()}${m.about.slice(1)}.${m.needsNode && def.needs ? ` Starts ${def.needs} too.` : ''}`)))),
     spot, el('div.end', el('button', { onclick: closeDialog }, 'Cancel'), go)]);
 }
@@ -222,11 +232,12 @@ function options(n) {
   const field = (name, input, setting) => el('div.end', { style: 'justify-content:stretch;align-items:end;flex-wrap:nowrap' }, el('label.field', { style: 'flex:1' }, name, input), el('button', { onclick: (e) => change(setting, input.value, e.currentTarget) }, 'Save'));
   if (Object.keys(def.modes).length > 1) rows.push(field('Mode', el('select', Object.entries(def.modes).map(([id, m]) => el('option', { value: id, selected: id === n.mode }, `${m.label}, ${m.estimate ? 'about ' : ''}${gb(m.sizeGB)}`))), 'mode'));
   rows.push(field(`Port on this computer (${n.portUse})`, el('input', { type: 'number', value: n.port, min: 1024, max: 65535 }), 'port'));
-  for (const [k, t] of Object.entries(catalog.tuning)) if (k in (n.settings || {})) rows.push(field(`${{ dbcache: 'Cache', maxconnections: 'Most peers', prune_gb: 'Blocks to keep' }[k]}${t.unit ? `, in ${t.unit}` : ''}: ${t.about}`, el('input', { type: 'number', value: n.settings[k] ?? '', placeholder: 'automatic', min: t.min, max: t.max }), k));
+  const names = { dbcache: 'Cache', maxconnections: 'Most peers', prune_gb: 'Blocks to keep', relay_mbit: 'Relay speed', relay_gb_month: 'Relay data a month', relay_port: 'Relay port', relay_contact: 'Contact' };
+  for (const [k, t] of Object.entries(catalog.tuning)) if (k in (n.settings || {})) rows.push(field(`${names[k]}${t.unit ? `, in ${t.unit}` : ''}: ${t.about}`, el('input', t.text ? { type: 'text', value: n.settings[k] ?? '', placeholder: 'none', maxLength: t.max, spellcheck: false, autocapitalize: 'off' } : { type: 'number', value: n.settings[k] ?? '', placeholder: 'automatic', min: t.min, max: t.max }), k));
   openDialog(n.label, [
     el('div.actions', el('button', { onclick: () => showLog(n) }, 'Read its log'), el('button', { onclick: () => methods(n) }, 'Methods'),
       n.container === 'running' && el('button', { onclick: () => { closeDialog(); action('restart_node', { node: n.id }); } }, 'Restart'),
-      n.state === 'off' && !practice && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
+      n.state === 'off' && !practice && n.kind !== 'tor' && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
       n.hasData && el('button', { onclick: () => { closeDialog(); action('delete_node_data', { node: n.id }); } }, 'Delete its data')),
     ...rows, el('p.muted.small', `Service ${n.id} in docker/compose.yml. A running node restarts to use a new setting.`), spot]);
 }
@@ -273,7 +284,7 @@ function showFound(spot, r, where) {
 
 /** Connects one node by its address, on this computer or their home network. */
 function connectOwn(n = status.nodes.find((x) => x.id === 'btc-mainnet')) {
-  const spot = el('div'), { kind } = n, free = status.nodes.filter((x) => x.state === 'off');
+  const spot = el('div'), { kind } = n, free = status.nodes.filter((x) => x.state === 'off' && x.kind !== 'tor');
   const url = el('input', { type: 'text', spellcheck: false, value: `127.0.0.1:${kind === 'lightning' ? 8080 : catalog.nodes.find((x) => x.id === n.id).port}` });
   const user = el('input', { type: 'text', autocomplete: 'off', spellcheck: false }), password = el('input', { type: 'password', autocomplete: 'off' }), macaroon = el('input', { type: 'password', autocomplete: 'off', placeholder: '0201036c6e64...' });
   const go = (found) => (e) => busy(e.currentTarget, 'Trying it', async () => { await api('/api/connect', { node: n.id, url: url.value.trim(), found, user: user.value, password: password.value, macaroon: macaroon.value }); closeDialog(); refresh(); }, spot);

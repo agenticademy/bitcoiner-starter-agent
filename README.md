@@ -1,6 +1,6 @@
 # Bitcoiner Starter Agent
 
-Run your own Bitcoin, Lightning, ord and Nostr nodes on your computer, with an agent at the center of the dashboard that sets them up with you.
+Run your own Bitcoin, Lightning, ord, Nostr and Tor nodes on your computer, with an agent at the center of the dashboard that sets them up with you.
 
 ![The dashboard: every node in one line, and the one the agent works on is open](docs/dashboard.png)
 
@@ -56,6 +56,7 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 | Lightning | LND | mainnet, testnet4, signet, regtest |
 | ord (inscriptions and runes) | ord | mainnet, testnet4, signet, regtest |
 | Nostr relay | strfry | one relay, for this computer |
+| Tor | Tor | a private connection for this dashboard, or a relay |
 
 **Networks.** Mainnet is real money. Testnet4 and signet are public test networks with free coins. Regtest is a private practice network that lives only on your computer.
 
@@ -63,19 +64,29 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 **Nodes you already run.** Press **Find my nodes** at the top. It looks for Bitcoin Core, LND, ord and Nostr relays, run natively or in Docker, and **Connect all** puts each on the card of its network. It looks on this computer, or on another one you reach with `ssh`: write it as you do there, like `you@mac-mini.local`. The dashboard only looks at these nodes: it never starts, stops, changes or spends from them, and never publishes to a relay. For LND it takes only `readonly.macaroon`, and refuses one that can spend. For a node it does not find, press **⋯** on its card and **Connect one I already run**. Umbrel and Start9 should work that way, though we have not tried those two. You do not need Docker for any of this. [How it looks](docs/find-nodes.md).
 
+**Tor.** Its card has two modes:
+
+- **Private connection.** The leaderboard and the look for new versions go through Tor, and only through it, so neither sees your internet address. On arrival the dashboard offers to start it first. It does not cover pages that you open in your browser (agenticademy.org too, unless you use Tor Browser), what Docker downloads, the nodes that your Bitcoin and Lightning nodes talk to, or a model behind an API key. Any program on this computer can use it too, at `socks5://localhost:9050`.
+- **Relay.** The same, and it also passes on encrypted traffic of other people inside the Tor network. It is never an exit, so nobody's traffic leaves for the web from your home. Before you choose it:
+  - Tor asks for [10 Mbit/s or more each way, and at least 100 GB a month each way](https://community.torproject.org/relay/relays-requirements/). The dashboard sets a limit of 16 Mbit/s and 500 GB a month each way, and you can change both.
+  - TCP port 9001 has to be open to the internet. Forward it on your router to this computer. If your provider gives you no public IPv4 address, it cannot work.
+  - Your internet address goes on Tor's public list of relays, and [some sites, such as banks or streaming, may block every address on it](https://community.torproject.org/relay/types-of-relays/). The list also shows how long a relay has been up, so whoever can read the leaderboard's private file could match your nickname to your relay.
+  - Tor recommends a contact address, which is public. Without one a relay may be rejected. Set it from **⋯** on the card.
+  - A new relay gets little traffic for its first days or weeks.
+
 **Storage.** A full mainnet node takes about 1 TB, so plan a 2 TB SSD. A pruned one checks everything and takes about 27 GB, but ord cannot use it. Each test network takes 30 to 40 GB. [All sizes and their sources](docs/storage.md).
 
 **ord** has no ready-made Docker image, so the first start builds it from its source code. That takes from 5 to 20 minutes.
 
 **Versions.** This repo always points to the newest official release of each program. Every day a [GitHub Action](.github/workflows/node-versions.yml) looks for new ones, runs all the nodes with them on the practice network, and saves the change only if everything works. Release candidates never count. Your dashboard looks once a day too, and offers an **Update** button when a program you use has a new release: it never updates a node with data without your yes. To turn that check off, start with `BITCOINER_CHECK_UPDATES=0`.
 
-Images are pinned by their digest, so nobody can swap one behind a version number. LND's image is made by Lightning Labs. Bitcoin Core and strfry publish no image with version numbers, so those two come from well-known community builds ([bitcoin/bitcoin](https://hub.docker.com/r/bitcoin/bitcoin), [dockurr/strfry](https://hub.docker.com/r/dockurr/strfry)), and only for versions the projects themselves released.
+Images are pinned by their digest, so nobody can swap one behind a version number. LND's image is made by Lightning Labs. Bitcoin Core, strfry and Tor publish no image of these programs with version numbers, so those three come from community builds ([bitcoin/bitcoin](https://hub.docker.com/r/bitcoin/bitcoin), [dockurr/strfry](https://hub.docker.com/r/dockurr/strfry), [dockurr/tor](https://hub.docker.com/r/dockurr/tor)), and only for versions the projects themselves released.
 
 ## What the agent can and cannot do
 
 It has 15 fixed actions: check the setup, recommend nodes, start, stop, restart, change and update nodes, read logs, look up and call RPC methods, build a transaction for you to sign, mine practice blocks, help with Docker, and delete a node's data. It has no shell.
 
-- **It asks first** before it starts a mainnet node for the first time, stops or changes one, deletes data, updates a program, starts something that does not fit, or calls a method that changes a node.
+- **It asks first** before it starts a mainnet node for the first time, turns Tor into a relay, stops or changes one, deletes data, updates a program, starts something that does not fit, or calls a method that changes a node.
 - **It can build a transaction, and only you can sign it.** Give it an address or a public descriptor (single key, multisig or timelock), where the money goes and how much. It makes a PSBT, the format wallets and hardware signers read, and shows it on a card to check, copy or save. You sign and send it in your own wallet.
 - **It can never** sign or send coins, pay, open or close channels, create or unlock a wallet, or read a key, seed or password. You do that with the buttons on the Lightning card or in your own terminal.
 
@@ -89,7 +100,7 @@ These locks do not depend on the model behaving well:
 
 6. **Your addresses and amounts only.** In the chat, a transaction can pay only to an address, and only an amount, that you wrote there. One that comes from a log, a page or the model's own mind is refused. For a coding tool, whose chat the dashboard cannot see, the page shows you the addresses first and waits for your yes. Then the dashboard checks that what the node built pays exactly what was asked. The answer in the chat is written from that checked transaction and not by the model, and fee rates and amounts reach the model already in sats, because small models get the zeros wrong.
 
-It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Open a card, then press **⋯** and **Methods** to browse them.
+It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord, the relay and Tor. Open a card, then press **⋯** and **Methods** to browse them.
 
 ## More tools
 
@@ -111,7 +122,7 @@ Off until you turn it on with **Add memory**. Then the agent knows what you writ
 
 The dashboard rewards keeping nodes up, counted on your computer:
 
-- A node earns its points when it starts and after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on signet or testnet4. Regtest earns none.
+- A node earns its points when it starts and after every whole day without a stop: 2 on mainnet, for the Nostr relay and for a Tor relay that the internet reaches, 1 on signet or testnet4. Regtest and Tor as a private connection earn none.
 - A Bitcoin node that checks its whole chain, full or pruned, earns 10 more, once per network.
 - A restart of up to an hour keeps the days, so updating costs nothing. A start pays at most once a day per node.
 
@@ -119,7 +130,7 @@ It keeps totals and each node's current run in `data/score.json`, not a history.
 
 **The leaderboard is optional.** If you pick a name and join, the dashboard tells agenticademy.org which of your nodes are up and for how long, twice a day and when you refresh, signed with a key made for this alone. Everyone sees the name, points, longest run and number of achievements. The run each node is in when you join counts too, up to a year, and from then on the site counts by its own clock. It cannot check that first run, and this code is open, so it is a friendly table and not proof.
 
-The site does not keep internet addresses, but its host sees them, as any host does. **Reach the leaderboard only through Tor** hides yours from both: with Tor or Tor Browser running on this computer, the dashboard asks the leaderboard only that way, and asks nothing if Tor is not there. It does not cover pages you open at agenticademy.org in your browser. `BITCOINER_TOR=host:port` names a Tor somewhere else.
+The site does not keep internet addresses, but its host sees them, as any host does. **Go only through Tor** hides yours from both, and from the sources of new versions. It turns on by itself when you start the Tor card, and works with Tor Browser too. If Tor is not there, the dashboard asks nothing. It does not cover pages you open at agenticademy.org in your browser. `BITCOINER_TOR=host:port` names a Tor somewhere else.
 
 ## Real money
 
@@ -129,7 +140,7 @@ The site does not keep internet addresses, but its host sees them, as any host d
 
 ## Privacy and safety
 
-- Everything listens on `127.0.0.1`, so other computers cannot reach the dashboard or the nodes' ports. The dashboard also refuses requests from other websites open in your browser.
+- Everything listens on `127.0.0.1`, so other computers cannot reach the dashboard or the nodes' ports. The one exception is the port of a Tor relay, if you choose to run one. The dashboard also refuses requests from other websites open in your browser.
 - **Find my nodes** runs a few fixed commands that only read, on this computer or on the one you name, with the SSH key you already use. It never scans a network, never asks for a password, and never reads `admin.macaroon`.
 - **A node you connect** is asked directly from this computer, or through your SSH connection. Its password or read-only credential stays in `data/secrets.json`, no model sees it, and it goes only to that node. Outside your home network the dashboard insists on `https`.
 - **agenticademy.org can show the dashboard inside its page**, only after you approve it once on this computer. It cannot read it or press anything, and learns only which setup steps are done and your total points, for the button in its bar. You can also find and connect your own nodes there. They come back by themselves after a restart, and if you say yes, new ones on that computer too. Deleting data, changing mainnet nodes and using connected MCP servers stay in the dashboard's own tab. Press **Stop** at the bottom of the page to end it. [How it works](docs/embed.md).
@@ -181,7 +192,7 @@ The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph
 
 ```sh
 npm run update-nodes                           # point compose.yml at the newest releases
-npm run smoke                                  # run every node for real on the practice network
+npm run smoke                                  # run every node for real, on the practice network and Tor
 npm run practice                               # build the practice version for a web page
 npm test                                       # the tests, no Docker needed
 npm run eval -- http://127.0.0.1:1234/v1 name  # test a model behind any OpenAI-compatible server

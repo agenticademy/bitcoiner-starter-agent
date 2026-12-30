@@ -1,0 +1,8 @@
+{
+ "version": "Tor 0.4.9",
+ "methods": [
+  { "name": "tor-status", "group": "Tor", "usage": "tor-status", "about": "Whether Tor is connected, its version, how long it has been up and how many bytes it moved since it started.", "risk": "read" },
+  { "name": "relay-status", "group": "Relay", "usage": "relay-status", "about": "For a relay: its public fingerprint, whether the internet reaches its port, and how much of its month it has used (bytes read, bytes written).", "risk": "read" },
+  { "name": "new-circuits", "group": "Tor", "usage": "new-circuits", "about": "Makes new connections take a new path through the network.", "risk": "change" }
+ ]
+}

@@ -3,7 +3,7 @@
 import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DATA } from './paths.js';
-import { NODES, nodeArgs } from './catalog.js';
+import { NODES, TUNING, isRelay, nodeArgs } from './catalog.js';
 import { SOURCES, versionOf } from './versions.js';
 
 const FILE = path.join(DATA, 'config.json');
@@ -69,6 +69,8 @@ export function envText(nodes = config.nodes, versions = config.versions) {
     if (n.kind !== 'nostr' && !(n.kind === 'lightning' && n.network === 'regtest')) lines.push(`${n.env}_ARGS=${nodeArgs(n, saved).join(' ')}`);
     lines.push(`${n.env}_PORT=${saved.port || n.port}`);
     if (n.extraPorts?.REST) lines.push(`${n.env}_REST_PORT=${saved.restPort || n.extraPorts.REST}`);
+    // The one port that the internet may reach, and only when the user chose to run a relay.
+    if (n.kind === 'tor') lines.push(`TOR_RELAY_HOST=${isRelay(n, saved) ? '0.0.0.0' : '127.0.0.1'}`, `TOR_RELAY_PORT=${saved.relay_port || TUNING.relay_port.standard}`);
   }
   return `${lines.join('\n')}\n`;
 }

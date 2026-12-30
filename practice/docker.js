@@ -37,6 +37,7 @@ export async function logs(id, lines = 40) {
     lightning: () => [`${n.label} (practice, not real), version ${VERSIONS.lightning.version}`, 'Wallet opened', `Following the chain, block ${h.blocks}`, `Channels: ${coins[id].channels}`],
     ord: () => [`${n.label} (practice, not real), version ${VERSIONS.ord.version}`, `Indexed up to block ${h.blocks}`],
     nostr: () => ['Private relay (practice, not real)', 'Listening on port 7777', 'No connections yet'],
+    tor: () => ['Tor (practice, not real)', 'Bootstrapped 100% (done): Done'],
   }[n.kind]();
   return say.map((l, i) => `${t(say.length - i)} ${l}`).slice(-lines).join('\n');
 }
@@ -79,10 +80,18 @@ function lightning(n, [method]) {
   return Object.hasOwn(answers, method) ? ok(answers[method]()) : no(NOT_HERE(method));
 }
 
+/** The control port of Tor. The practice one is always connected, and as a relay always reached. */
+function tor(asks) {
+  const up = Math.round((Date.now() - services.tor.startedAt) / 1000), moved = up * 21_000;
+  const facts = { version: VERSIONS.tor.version, 'status/bootstrap-phase': `NOTICE BOOTSTRAP PROGRESS=${up < 4 ? 60 : 100}`, 'network-liveness': 'up', uptime: up, 'traffic/read': moved, 'traffic/written': moved, fingerprint: 'PRACTICE', 'address/v4': 'practice', 'status/reachability-succeeded/or': 1, 'accounting/enabled': 1, 'accounting/hibernating': 'awake', 'accounting/bytes': `${moved} ${moved}`, 'accounting/interval-end': 'the next month' };
+  return ok(['250 OK', ...asks.flatMap((a) => (a.startsWith('GETINFO ') ? [`250-${a.slice(8)}=${facts[a.slice(8)]}`, '250 OK'] : a.startsWith('SIGNAL') ? ['250 OK'] : [])), '250 closing connection'].join('\r\n'));
+}
+
 export async function exec(id, args) {
   if (!services[id].running) return no('the container is not running');
   const n = nodeById(id), [program, ...rest] = args, words = rest.filter((a) => !/^-(chain|rpc|-network|-macaroonpath)/.test(a));
   if (program === 'du') return ok(`${Math.round(diskBytes(id) / 1024)}\t/data`);
+  if (n.kind === 'tor') return tor(rest);
   return program === 'bitcoin-cli' ? bitcoin(n, words) : program === 'lncli' ? lightning(n, words) : no(NOT_HERE(program));
 }
 /** Only the relay's own tool is called this way. */

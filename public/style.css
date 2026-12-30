@@ -127,6 +127,10 @@ body:has(.foot:not([hidden])) main { --tall: calc(100vh - 144px); padding-bottom
 .stepper .now { color: var(--text); font-weight: 600; } .stepper .now::before { border-color: var(--orange); background: var(--orange); color: #16110a; } .stepper .done::before { content: "✓"; border-color: var(--ok); color: var(--ok); }
 .next p { color: var(--muted); }
 .next ol { padding-left: 20px; color: var(--muted); display: grid; gap: 3px; }
+/* Tor first, on arrival: beside the main step, never in its place. */
+.next .first { display: grid; gap: 8px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; }
+.next .first ul { padding-inline-start: 20px; margin-top: 6px; color: var(--muted); display: grid; gap: 3px; }
+.talking:not(.guiding) .next .first { display: none; }
 .next.problem { border-color: color-mix(in srgb, var(--bad) 60%, transparent); }
 .talking:not(.guiding) .next { padding: 9px 14px; grid-template-columns: 1fr auto; align-items: center; }
 .talking:not(.guiding) .next h3 { font-size: 13px; }

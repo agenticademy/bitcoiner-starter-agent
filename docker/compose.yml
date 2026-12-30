@@ -3,7 +3,8 @@
 #   docker compose -f docker/compose.yml up -d btc-regtest
 #
 # The dashboard runs these same commands for you and writes your choices (mode, ports, cache) to
-# data/nodes.env. Everything listens on 127.0.0.1 only. Data lives in named Docker volumes, never in
+# data/nodes.env. Everything listens on 127.0.0.1 only, except the one port of a Tor relay, if you
+# choose to run one. Data lives in named Docker volumes, never in
 # a shared folder: databases in a shared exFAT folder can get corrupted.
 #
 # Versions: always the newest official releases. Do not edit them by hand: npm run update-nodes does it.
@@ -154,6 +155,29 @@ services:
     volumes: ["nostr-relay:/app/strfry-db", "./strfry/strfry.conf:/etc/strfry.conf:ro"]
     ports: ["127.0.0.1:${NOSTR_RELAY_PORT:-7777}:7777"]
 
+  # ------------------------------------------------------------------ Tor
+  # Private mode: a SOCKS5 door for this computer. Relay mode, only if you choose it, also passes on
+  # encrypted traffic inside the Tor network and needs its port open to the internet. Never an exit.
+  # The control port stays inside the container, behind a cookie, and the dashboard asks it how it goes. The log leaves
+  # out the notices about that port, or it would hold little else.
+  tor:
+    image: ${TOR_IMAGE:-dockurr/tor:0.4.9.18@sha256:71fee4a190be2506c81c43c756b1dadc4c8c33c02966685486532b37c6c23c16}
+    restart: unless-stopped
+    stop_grace_period: 1m # a relay says goodbye to its neighbors
+    logging: *logging
+    user: tor
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: { disable: true }
+    entrypoint: ["/sbin/tini", "--", "tor"]
+    command: >-
+      --DataDirectory /var/lib/tor --SocksPort 0.0.0.0:9050
+      --ControlPort 127.0.0.1:9051 --CookieAuthentication 1
+      --Log "[~control]notice [control]warn stdout"
+      ${TOR_ARGS:---ClientOnly 1}
+    volumes: ["tor:/var/lib/tor"]
+    ports: ["127.0.0.1:${TOR_PORT:-9050}:9050", "${TOR_RELAY_HOST:-127.0.0.1}:${TOR_RELAY_PORT:-9001}:${TOR_RELAY_PORT:-9001}"]
+
 volumes:
   btc-mainnet:
   btc-signet:
@@ -168,3 +192,4 @@ volumes:
   ord-testnet4:
   ord-regtest:
   nostr-relay:
+  tor:

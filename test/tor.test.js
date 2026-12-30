@@ -46,7 +46,7 @@ test('once chosen, the leaderboard is asked only through Tor', async () => {
 test('a refusal by the site or by Tor is explained', async () => {
   const later = Date.now() + 6 * 60_000;
   status = 403; await assert.rejects(board({ refresh: true }, later), /through Tor just now/); status = 200;
-  refuse = 4; await assert.rejects(board({ refresh: true }, later), /did not get to the leaderboard/); refuse = 0;
+  refuse = 4; await assert.rejects(board({ refresh: true }, later), /did not get through/); refuse = 0;
 });
 test('without Tor nothing goes out, and it cannot be turned on', async () => {
   await new Promise((ok) => tor.close(ok));

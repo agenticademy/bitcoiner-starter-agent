@@ -13,6 +13,7 @@ export const GOALS = {
   lightning: { label: 'Pay with Lightning', why: 'a real Lightning wallet of your own', nodes: [['lnd-mainnet', 'light']] },
   sovereign: { label: 'Verify Bitcoin yourself', why: 'your own node checks every rule, so you trust nobody', nodes: [['btc-mainnet', 'full', 'pruned']] },
   ordinals: { label: 'Explore inscriptions and runes', why: 'your own ord explorer on a test network', nodes: [['btc-testnet4', 'full'], ['ord-testnet4', 'runes']] },
+  privacy: { label: 'Use the leaderboard privately', why: 'the leaderboard and the look for new versions go through Tor', nodes: [['tor', 'private']] },
 };
 const DRIVES_GB = [500, 1000, 2000, 4000, 8000];
 const round = (n) => (n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
@@ -20,7 +21,7 @@ const round = (n) => (n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
 /** Which nodes to run on this computer for these goals, in order, within its space and memory. */
 export function plan(snap, { goals = [], extraGB = 0 } = {}) {
   const picked = goals.filter((g) => GOALS[g]);
-  const order = picked.length ? picked : ['practice', 'nostr', 'build', 'sovereign', 'ordinals', 'lightning'];
+  const order = picked.length ? picked : ['practice', 'nostr', 'build', 'sovereign', 'ordinals', 'lightning', 'privacy'];
   const free = snap.space.free === null ? null : gb(snap.space.free) + extraGB;
   const total = snap.space.hostTotal ? gb(snap.space.hostTotal) + extraGB : free;
   const reserve = free === null ? 0 : Math.min(Math.max(15, total * 0.08), 100);
@@ -114,6 +115,11 @@ function dockerStep(docker, system) {
     : { id: 'open-docker', level: 'todo', title: 'Start Docker', text: 'Docker is installed but not running. In a terminal, run: sudo systemctl start docker' };
 }
 
+/** On arrival, before anything else runs. It says what Tor does not hide, so nobody trusts it with more. */
+const TOR_FIRST = {
+  text: 'For more privacy, start Tor first. The leaderboard and the daily look for new versions then go only through it.', label: 'Start Tor first', do: 'start_node', args: { node: 'tor' },
+  still: ['agenticademy.org and any page you open. Tor Browser hides it there.', 'Docker Hub, when Docker downloads a program, Tor included.', 'Other nodes that your Bitcoin and Lightning nodes connect to.', 'The company of your model, if you use an API key.'],
+};
 /** The one thing to do now: { id, title, text, action?, steps?, button?, model?, level }. needsModel: nothing can talk yet. */
 export function nextStep(snap, { needsModel = false } = {}) {
   const { docker, nodes, system } = snap;
@@ -130,7 +136,8 @@ export function nextStep(snap, { needsModel = false } = {}) {
     };
   }
   const on = nodes.filter((n) => n.state !== 'off');
-  if (!on.length) return { id: 'first-node', level: 'todo', title: 'Start your first node', text: 'Docker is ready. The practice network starts in seconds and downloads no blockchain, so it is a good first node.', action: { label: 'Start the practice network', do: 'start_node', args: { node: 'lnd-regtest' } }, ask: 'What can this computer run?', connect: true };
+  const tor = nodes.find((n) => n.id === 'tor');
+  if (!on.some((n) => n.kind !== 'tor')) return { id: 'first-node', level: 'todo', title: 'Start your first node', ...(tor.state === 'off' ? { first: TOR_FIRST } : {}), text: `${{ ok: 'Tor is connected. ', starting: 'Tor is connecting. ' }[tor.state] || ''}Docker is ready. The practice network starts in seconds and downloads no blockchain, so it is a good first node.`, action: { label: 'Start the practice network', do: 'start_node', args: { node: 'lnd-regtest' } }, ask: 'What can this computer run?', connect: true };
   const practice = nodes.find((n) => n.id === 'btc-regtest');
   if (practice.state === 'ok' && practice.blocks === 0) return { id: 'mine', level: 'todo', title: 'Mine your first blocks', text: 'Your practice network is empty. On it, you make the blocks.', action: { label: 'Mine 101 blocks', do: 'mine_practice_blocks', args: { count: 101 } } };
   const starting = on.filter((n) => n.state === 'starting' || n.state === 'stopping'), syncing = on.filter((n) => n.state === 'syncing');
@@ -163,6 +170,7 @@ const nodeLine = (n) => {
   if (n.peers !== undefined) facts.push(`${n.peers} peers`);
   // Without this, a model asked about the balance has answered 0.
   if (n.channels !== undefined) facts.push(`${n.channels} channels`, 'balance not listed here: read it with walletbalance and channelbalance');
+  if (n.relay) facts.push(n.relay.reached ? 'a relay that the internet reaches' : `a relay that the internet does not reach yet on port ${n.relay.port}`);
   if (n.diskBytes) facts.push(`${round(n.diskBytes / 1e9)} GB on disk`);
   return `${n.id}: ${n.state}, ${n.connected ? 'a node the user runs elsewhere and connected here, so you can only read it' : `${n.mode} mode, port ${n.port}`}${facts.length ? `, ${facts.join(', ')}` : ''}${n.note ? `. ${n.note}` : ''}`;
 };

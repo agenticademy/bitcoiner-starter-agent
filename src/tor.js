@@ -1,16 +1,19 @@
-// One web request through the Tor that runs on this computer, for the leaderboard. Tor offers a SOCKS5
-// door: port 9050 for the service, 9150 for Tor Browser. The site's name goes to Tor as it is, so this
+// One web request through the Tor that runs on this computer, for the leaderboard and the look for new
+// versions. Tor offers a SOCKS5 door: port 9050 for the Tor card or a service, 9150 for Tor Browser. The site's name goes to Tor as it is, so this
 // computer does not look it up either. When Tor is not there it fails: it never goes out another way.
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import tls from 'node:tls';
+import { nodeById } from './catalog.js';
+import { getNode } from './config.js';
 
-const DOORS = process.env.BITCOINER_TOR ? [process.env.BITCOINER_TOR] : ['127.0.0.1:9050', '127.0.0.1:9150'];
+/** The card's own port first: it moves when another program has 9050. */
+export const doors = () => (process.env.BITCOINER_TOR ? [process.env.BITCOINER_TOR] : [...new Set([getNode('tor').port || nodeById('tor').port, 9050, 9150])].map((p) => `127.0.0.1:${p}`));
 const MOST = 2_000_000; // bytes of an answer
 export class TorError extends Error {}
-export const NO_TOR = 'Tor is not running on this computer, so I sent nothing. Start Tor or open Tor Browser, and try again.';
-const NO_WAY = 'Tor is running but did not get to the leaderboard. Try again in a minute.';
+export const NO_TOR = 'Tor is not running on this computer, so I sent nothing. Start Tor on its card, or open Tor Browser, and try again.';
+const NO_WAY = 'Tor is running but did not get through. Try again in a minute.';
 
 /** Opens the door and says hello. Gives the socket and a way to read an exact number of bytes. */
 function hello(door, signal) {
@@ -31,7 +34,7 @@ function hello(door, signal) {
   });
 }
 async function door(signal) {
-  for (const d of DOORS) { try { return await hello(d, signal); } catch { /* the next one */ } }
+  for (const d of doors()) { try { return await hello(d, signal); } catch { /* the next one */ } }
   throw new TorError(NO_TOR);
 }
 /** Is there a Tor to use? */
