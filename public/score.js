@@ -69,13 +69,14 @@ async function leaderboard(pane, refresh = false) {
   pane.replaceChildren(el('p.muted', 'Loading'));
   let b;
   try { b = refresh ? await api('/api/board/refresh', {}) : await api('/api/board'); await drawScore(true); }
-  catch (e) { pane.replaceChildren(alertBox(e)); return; }
+  catch (e) { pane.replaceChildren(...[alertBox(e), torSwitch()].filter(Boolean)); return; }
   const again = el('button', { onclick: () => leaderboard(pane, true) }), until = Date.now() + b.wait;
   const tick = () => { const s = Math.ceil((until - Date.now()) / 1000); again.disabled = s > 0; again.textContent = s > 0 ? `Refresh in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Refresh'; if (s <= 0 || !again.isConnected) clearInterval(clock); };
   const you = b.you, listed = you && b.players.some((p) => p.name === you.name);
   const row = (p, me) => el(`tr${me ? '.me' : ''}`, el('td', p.rank ? num(p.rank) : ''), el('th', { scope: 'row' }, p.name, me && el('span.muted', ' (you)')), el('td', num(p.points)), el('td.wide-only', plural(p.best, 'day')), el('td.wide-only', num(p.badges)));
   pane.replaceChildren(...[
     !practice && (score.member ? member(pane, you) : joinForm(pane)),
+    torSwitch(),
     el('div.row', { style: 'justify-content:space-between;align-items:center' }, el('span', b.total === 1 ? '1 person' : `${num(b.total)} people`), again),
     b.players.length ? el('table.board', el('thead', el('tr', ['', 'Name', 'Points'].map((t) => el('th', { scope: 'col' }, t)), ['Longest run', 'Achievements'].map((t) => el('th.wide-only', { scope: 'col' }, t)))),
       el('tbody', b.players.map((p) => row(p, you?.name === p.name)), you && !listed && row(you, true))) : el('p.muted', 'Nobody is here yet. The first place is free.'),
@@ -83,12 +84,23 @@ async function leaderboard(pane, refresh = false) {
   ].filter(Boolean));
   clearInterval(clock); clock = setInterval(tick, 1000); tick();
 }
+/** The practice version lives in the browser, where a page cannot choose its way out. */
+function torSwitch() {
+  if (practice) return null;
+  const spot = el('div'), box = el('input', { type: 'checkbox', checked: score.tor, onchange: async () => {
+    box.disabled = true; spot.replaceChildren(el('p.muted.small', box.checked ? 'Looking for Tor' : 'Saving'));
+    try { await api('/api/board/tor', { on: box.checked }); score.tor = box.checked; spot.replaceChildren(el('p.muted.small', { role: 'status' }, score.tor ? 'On. From now on the leaderboard is asked only through Tor.' : 'Off. The leaderboard is asked straight from this computer.')); }
+    catch (e) { box.checked = score.tor; spot.replaceChildren(alertBox(e)); }
+    box.disabled = false;
+  } });
+  return el('div', el('label.check', box, el('span', 'Reach the leaderboard only through Tor', el('br'), el('span.muted.small', 'Then the leaderboard does not see your internet address. It needs Tor or Tor Browser running on this computer. It covers only the leaderboard: a page you open at agenticademy.org still goes through your browser.'))), spot);
+}
 function joinForm(pane) {
   const name = el('input', { type: 'text', maxLength: 20, autocomplete: 'off', spellcheck: false, placeholder: 'A nickname' }), spot = el('div');
   const go = el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Joining', async () => { await api('/api/board/join', { name: name.value }); await draw(); }, spot) }, 'Join');
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
   return el('div.joining', el('b', 'Take a place on the leaderboard'), el('div.row', el('label.field', 'Name that everyone will see', name), go), spot,
-    el('p.muted.small', 'Everyone sees the name, the points, the longest run and how many achievements. To count them, this dashboard tells agenticademy.org twice a day, and when you refresh, which of your nodes are up and for how long. Never addresses, amounts or messages. You can leave at any time.'));
+    el('p.muted.small', 'Everyone sees the name, the points, the longest run and how many achievements. To count them, this dashboard tells agenticademy.org twice a day, and when you refresh, which of your nodes are up and for how long. Never addresses, amounts or messages. It does not keep your internet address. You can leave at any time.'));
 }
 function member(pane, you) {
   const spot = el('div');

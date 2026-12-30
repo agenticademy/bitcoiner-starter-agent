@@ -119,6 +119,8 @@ It keeps totals and each node's current run in `data/score.json`, not a history.
 
 **The leaderboard is optional.** If you pick a name and join, the dashboard tells agenticademy.org which of your nodes are up and for how long, twice a day and when you refresh, signed with a key made for this alone. Everyone sees the name, points, longest run and number of achievements. The run each node is in when you join counts too, up to a year, and from then on the site counts by its own clock. It cannot check that first run, and this code is open, so it is a friendly table and not proof.
 
+The site does not keep internet addresses, but its host sees them, as any host does. **Reach the leaderboard only through Tor** hides yours from both: with Tor or Tor Browser running on this computer, the dashboard asks the leaderboard only that way, and asks nothing if Tor is not there. It does not cover pages you open at agenticademy.org in your browser. `BITCOINER_TOR=host:port` names a Tor somewhere else.
+
 ## Real money
 
 - `lnd-mainnet` starts with no wallet. The page gives you the command to create it in your terminal. **Write down its 24 words on paper.** Nobody can recover them for you, and no one should ever ask you for them.
@@ -138,7 +140,7 @@ It keeps totals and each node's current run in `data/score.json`, not a history.
 - If you connect an MCP server, it gets what the agent sends to it after your yes, and its operator sees your IP address. The dashboard also contacts it when it starts, to read its list of tools.
 - Bitcoin mainnet and test nodes connect to other nodes over the internet, so those nodes see your IP address.
 - With memory on, what you wrote about yourself and the recent messages of the open conversation go to your model with each message. With an API key they go to that provider and add a little to the cost. With a free model they stay on your computer. A coding tool does not get the memory.
-- Nothing goes to the leaderboard unless you join it. Then agenticademy.org gets a name, which nodes are up and for how long. Never addresses, amounts or messages. **Leave** deletes your entry from the table; older copies of the file stay in a private history.
+- Nothing goes to the leaderboard unless you join it. Then agenticademy.org gets a name, which nodes are up and for how long. Never addresses, amounts or messages. **Leave** deletes your entry from the table, and older copies of the file are cleared every day.
 - Your choices, keys, memory and models live in `data/`, which git ignores.
 
 ## Without the dashboard

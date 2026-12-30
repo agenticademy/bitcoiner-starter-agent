@@ -4,6 +4,7 @@ import { createPrivateKey, generateKeyPairSync, sign } from 'node:crypto';
 import { NODES } from './catalog.js';
 import { getScore, getSecret, setScore, setSecret } from './config.js';
 import { ACHIEVEMENTS, DAY, HOUR, achievementsOf, bestDays, count, emptyBook, weightOf } from './score-rules.js';
+import { NO_TOR, TorError, overTor, torReady } from './tor.js';
 
 export const BOARD = process.env.BITCOINER_BOARD || 'https://agenticademy.org/api/node-scores';
 const EVERY = 5 * 60_000; // how often the leaderboard may be asked, and it refuses more on its side
@@ -46,7 +47,7 @@ export function scoreView(now = Date.now()) {
     points: book.points, best: days,
     nodes: Object.entries(book.nodes).filter(([, n]) => now - n.seen < HOUR).map(([id, n]) => ({ id, label: NODES.find((x) => x.id === id)?.label || id, pays: weightOf(id), days: n.days, next: n.start + (n.days + 1) * DAY })),
     achievements: achievementsOf(book),
-    member: board ? { name: board.name } : null,
+    member: board ? { name: board.name } : null, tor: !!load().tor,
   };
 }
 
@@ -73,11 +74,13 @@ function identity(make) {
   return { secret, id: secret.export({ format: 'jwk' }).x };
 }
 async function ask(init) {
+  const { tor } = load();
   let r;
-  try { r = await fetch(BOARD, { ...init, signal: AbortSignal.timeout(20000) }); } catch { throw new BoardError('I cannot reach the leaderboard. Check your internet connection.'); }
+  try { r = await (tor ? overTor : fetch)(BOARD, { ...init, signal: AbortSignal.timeout(tor ? 60_000 : 20_000) }); }
+  catch (e) { throw new BoardError(e instanceof TorError ? e.message : 'I cannot reach the leaderboard. Check your internet connection.'); }
   const body = await r.json().catch(() => ({}));
   if (r.ok) return body;
-  throw Object.assign(new BoardError(SAYS[body.error] || 'The leaderboard did not accept that. Try again later.'), { code: body.error });
+  throw Object.assign(new BoardError(SAYS[body.error] || (tor ? 'The site did not accept a message through Tor just now. Try again in a few minutes.' : 'The leaderboard did not accept that. Try again later.')), { code: body.error });
 }
 /** Sends which nodes that count are up and for how long. Never an address, an amount or a node's name. */
 async function send(what, now) {
@@ -101,6 +104,11 @@ export async function join(name, now = Date.now()) {
 export async function leave(now = Date.now()) {
   try { await send({ do: 'leave' }, now); } catch (e) { if (e.code !== 'gone') throw e; }
   setSecret('leaderboard', null); remember(null); last = null; asked = 0;
+}
+/** Everything for the leaderboard goes through Tor, or straight. It turns on only if there is a Tor to use. */
+export async function useTor(on) {
+  if (on) try { await torReady(); } catch { throw new BoardError(NO_TOR); }
+  setScore({ ...load(), tor: !!on });
 }
 /** The board: from memory, or asked again if 5 minutes have passed. */
 export async function board({ refresh = false } = {}, now = Date.now()) {
