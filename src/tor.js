@@ -65,8 +65,9 @@ async function once(address, { method = 'GET', headers = {}, body, signal } = {}
   const socket = await route(url.hostname, Number(url.port) || (safe ? 443 : 80), signal);
   try {
     return await new Promise((ok, no) => {
+      // Host is set here, because without an agent Node adds port 80 to it, also for https.
       const createConnection = () => (safe ? tls.connect({ socket, servername: url.hostname }) : socket);
-      const req = (safe ? https : http).request(url, { method, signal, createConnection, headers: { ...headers, ...(body ? { 'Content-Length': Buffer.byteLength(body) } : {}) } }, async (res) => {
+      const req = (safe ? https : http).request(url, { method, signal, createConnection, headers: { Host: url.host, ...headers, ...(body ? { 'Content-Length': Buffer.byteLength(body) } : {}) } }, async (res) => {
         try {
           const parts = []; let size = 0;
           for await (const p of res) { size += p.length; if (size > MOST) throw new Error('too long'); parts.push(p); }
