@@ -34,7 +34,7 @@ test('the page learns which node each step and each question is about, to open i
 });
 test('it shows every node, and says it is made up', async () => {
   const s = await get('/api/status');
-  assert.equal(s.nodes.length, 13);
+  assert.equal(s.nodes.length, 14);
   assert.match(`${s.system.system} ${s.system.chip}`, /practice.*not/i);
   assert.equal(s.nodes.find((n) => n.id === 'btc-regtest').state, 'ok');
   assert.equal(s.nodes.find((n) => n.id === 'btc-signet').state, 'syncing');

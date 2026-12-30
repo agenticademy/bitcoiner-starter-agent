@@ -11,19 +11,21 @@ import { findSecret, secretWarning } from './agent/secrets.js';
 import { ExtraError, addressOf, chooseTools, connectServer, removeServer, restoreServers, serverList } from './agent/extra.js';
 import { prepare, runTool } from './agent/tools.js';
 import { KINDS, NETWORKS, NODES, TUNING, nodeById } from './catalog.js';
-import { getComputers, getSecret, setSite } from './config.js';
+import { getNode, getComputers, getSecret, setSite } from './config.js';
 import { ConnectError, connectNode, connectionOf, disconnectNode } from './connected.js';
 import { connectFound, connectNew, findNodes, lookAgain, wanted } from './finder.js';
 import { OtherError } from './other.js';
 import { listDrafts, onDraft } from './psbt.js';
 import { logs } from './docker.js';
-import { BoardError, board, join, leave, scoreView, tick, track, useTor } from './score.js';
+import { BoardError, board, join, leave, scoreView, tick, track, useTor, usesTor } from './score.js';
 import { OWN_TAB, siteAllowed, sites } from './site.js';
 import { wallet, WalletError } from './lightning.js';
 import { harness, harnessGuide, mcpHandler } from './mcp.js';
 import { deleteLocal, localState, offers, onLocal, stopLocal } from './models/local.js';
 import { PROVIDERS, ModelError, activeModel, connectKey, connectLocal, disconnectModel, explain, listModels, rawError, restoreModel } from './models/providers.js';
 import { aboutUser, changeMemory, chatOf, forget as forgetMemory, keep, memoryView, rememberFrom } from './memory.js';
+import { findLatest } from './versions.js';
+import { overTor } from './tor.js';
 import { NodeError, checkUpdates, forget, mustFind, snapshot } from './nodes.js';
 import { ROOT } from './paths.js';
 import { run } from './run.js';
@@ -116,6 +118,7 @@ const POST = {
   // It works inside the site too: the browser keeps the site from reading what is typed here, and a
   // connected node is only ever looked at.
   '/api/connect': async ({ node, ...how }) => {
+    if (node === 'tor') throw new NodeError('Tor runs in this dashboard. To use another one, start it with BITCOINER_TOR=host:port.');
     const n = mustFind(node), now = (await snapshot(0)).nodes.find((x) => x.id === node);
     if (now.container === 'running') throw new NodeError(`Stop ${node} here first. A card shows one node: the one in this dashboard, or yours.`);
     await connectNode(n, how); forget(); return { ok: true };
@@ -262,11 +265,19 @@ server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. If the dashboard is already open, go to http://localhost:${PORT}. Otherwise start it with another port: PORT=2010 npm start` : e.message);
   process.exit(1);
 });
+/** Asks for new versions once a day, and again in an hour if a source did not answer. On arrival it waits until something is started, so that a person can start Tor first. */
+async function lookForUpdates() {
+  let missed = false;
+  const later = (ms) => { setTimeout(lookForUpdates, ms).unref(); };
+  if (NODES.every((n) => !getNode(n.id).started)) return later(60_000);
+  await checkUpdates(async (kind) => { try { return await findLatest(kind, usesTor() ? overTor : fetch); } catch (e) { missed = true; throw e; } });
+  later((missed ? 1 : 24) * 3600_000);
+}
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Bitcoiner Starter Agent is ready:  http://localhost:${PORT}\n  Keep this window open. Press Ctrl+C to close the dashboard; your nodes keep running.\n`);
   restoreModel(); newNodes(); restoreServers();
   keepScore(); setInterval(keepScore, 5 * 60_000).unref();
-  if (process.env.BITCOINER_CHECK_UPDATES !== '0') { checkUpdates(); setInterval(checkUpdates, 24 * 3600_000).unref(); }
+  if (process.env.BITCOINER_CHECK_UPDATES !== '0') lookForUpdates();
   if (process.argv.includes('--open')) {
     const url = `http://localhost:${PORT}`;
     if (process.platform === 'darwin') run('open', [url]);

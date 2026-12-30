@@ -2,7 +2,7 @@
 // if the user takes one. It keeps totals and each node's current run in data/score.json, not a history.
 import { createPrivateKey, generateKeyPairSync, sign } from 'node:crypto';
 import { NODES } from './catalog.js';
-import { getScore, getSecret, setScore, setSecret } from './config.js';
+import { getNode, getScore, getSecret, setScore, setSecret } from './config.js';
 import { ACHIEVEMENTS, DAY, HOUR, achievementsOf, bestDays, count, emptyBook, weightOf } from './score-rules.js';
 import { NO_TOR, TorError, overTor, torReady } from './tor.js';
 
@@ -47,7 +47,7 @@ export function scoreView(now = Date.now()) {
     points: book.points, best: days,
     nodes: Object.entries(book.nodes).filter(([, n]) => now - n.seen < HOUR).map(([id, n]) => ({ id, label: NODES.find((x) => x.id === id)?.label || id, pays: weightOf(id), days: n.days, next: n.start + (n.days + 1) * DAY })),
     achievements: achievementsOf(book),
-    member: board ? { name: board.name } : null, tor: !!load().tor,
+    member: board ? { name: board.name } : null, tor: usesTor(),
   };
 }
 
@@ -74,7 +74,7 @@ function identity(make) {
   return { secret, id: secret.export({ format: 'jwk' }).x };
 }
 async function ask(init) {
-  const { tor } = load();
+  const tor = usesTor();
   let r;
   try { r = await (tor ? overTor : fetch)(BOARD, { ...init, signal: AbortSignal.timeout(tor ? 60_000 : 20_000) }); }
   catch (e) { throw new BoardError(e instanceof TorError ? e.message : 'I cannot reach the leaderboard. Check your internet connection.'); }
@@ -105,7 +105,12 @@ export async function leave(now = Date.now()) {
   try { await send({ do: 'leave' }, now); } catch (e) { if (e.code !== 'gone') throw e; }
   setSecret('leaderboard', null); remember(null); last = null; asked = 0;
 }
-/** Everything for the leaderboard goes through Tor, or straight. It turns on only if there is a Tor to use. */
+/**
+ * Do the leaderboard and the look for new versions go only through Tor? What the user chose, and before
+ * they choose, yes once they have started the Tor card. When it is off nothing goes out another way.
+ */
+export const usesTor = () => load().tor ?? !!getNode('tor').started;
+/** The user's choice. It turns on only if there is a Tor to use. */
 export async function useTor(on) {
   if (on) try { await torReady(); } catch { throw new BoardError(NO_TOR); }
   setScore({ ...load(), tor: !!on });

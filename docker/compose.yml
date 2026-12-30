@@ -154,6 +154,27 @@ services:
     volumes: ["nostr-relay:/app/strfry-db", "./strfry/strfry.conf:/etc/strfry.conf:ro"]
     ports: ["127.0.0.1:${NOSTR_RELAY_PORT:-7777}:7777"]
 
+  # ------------------------------------------------------------------ Tor
+  # A SOCKS5 door for this computer. Only a client: it carries nobody else's traffic.
+  # The control port stays inside the container, behind a cookie, and the dashboard asks it how it goes. The log leaves
+  # out the notices about that port, or it would hold little else.
+  tor:
+    image: ${TOR_IMAGE:-dockurr/tor:0.4.9.18@sha256:71fee4a190be2506c81c43c756b1dadc4c8c33c02966685486532b37c6c23c16}
+    restart: unless-stopped
+    logging: *logging
+    user: tor
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck: { disable: true }
+    entrypoint: ["/sbin/tini", "--", "tor"]
+    command: >-
+      --DataDirectory /var/lib/tor --SocksPort 0.0.0.0:9050
+      --ControlPort 127.0.0.1:9051 --CookieAuthentication 1
+      --Log "[~control]notice [control]warn stdout"
+      ${TOR_ARGS:---ClientOnly 1}
+    volumes: ["tor:/var/lib/tor"]
+    ports: ["127.0.0.1:${TOR_PORT:-9050}:9050"]
+
 volumes:
   btc-mainnet:
   btc-signet:
@@ -168,3 +189,4 @@ volumes:
   ord-testnet4:
   ord-regtest:
   nostr-relay:
+  tor:

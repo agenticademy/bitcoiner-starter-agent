@@ -6,7 +6,7 @@ import { SOURCES, findLatest, newer } from './versions.js';
 import { containers, dockerState, exec, innerDisk, logs, removeData, stop, up, volumes } from './docker.js';
 import { jobs, startJob } from './jobs.js';
 import { connectionOf, placeOf } from './connected.js';
-import { bitcoinCli, lncli, page, relayInfo } from './rpc/index.js';
+import { bitcoinCli, lncli, page, relayInfo, torInfo } from './rpc/index.js';
 import { gb, nextFreePort, nodeSpace, portFree, systemInfo } from './system.js';
 
 export const modeOf = (node) => (hasMode(node, getNode(node.id).mode) ? getNode(node.id).mode : node.defaultMode);
@@ -113,8 +113,22 @@ async function readRelay(node) {
     return { state: 'ok', name: i.name, about: i.description, nips: i.supported_nips, version: `${what} ${i.version || ''}`.trim(), limits: i.limitation };
   } catch (e) { if (connectionOf(node.id)) throw e; return { state: 'starting', note: 'The relay is starting.' }; }
 }
+async function readTor(node) {
+  try { return torState(await torInfo(node.id)); } catch { return { state: 'starting', note: 'Tor is starting.' }; }
+}
+/** What Tor's answers mean. */
+export function torState(i) {
+  const phase = i['status/bootstrap-phase'] || '', percent = Number(/PROGRESS=(\d+)/.exec(phase)?.[1] || 0), up = Number(i.uptime || 0);
+  const base = { version: `Tor ${i.version || ''}`.trim(), uptime: up, readBytes: Number(i['traffic/read'] || 0), writtenBytes: Number(i['traffic/written'] || 0) };
+  if (percent < 100) {
+    const stuck = up > 180 && /WARNING=/.test(phase);
+    return { ...base, state: stuck ? 'attention' : 'starting', note: stuck ? `It gets no further than ${percent}% of the way into the Tor network. Your connection may be down, or your network may block Tor.` : `Finding its way into the Tor network, ${percent}%.` };
+  }
+  const lost = i['network-liveness'] === 'down';
+  return { ...base, connectedTor: true, state: lost ? 'attention' : 'ok', ...(lost ? { note: 'It lost the Tor network. Check your internet connection.' } : {}) };
+}
 /** How much a node's data takes: measured inside its container, and remembered for when it is off. */
-const DATA_DIRS = { bitcoin: '/home/bitcoin/.bitcoin', lightning: '/root/.lnd', ord: '/data', nostr: '/app/strfry-db' };
+const DATA_DIRS = { bitcoin: '/home/bitcoin/.bitcoin', lightning: '/root/.lnd', ord: '/data', nostr: '/app/strfry-db', tor: '/var/lib/tor' };
 const measured = new Map(); // id → time of the last measure
 async function measure(node) {
   if (Date.now() - (measured.get(node.id) || 0) < 5 * 60000) return;
@@ -123,7 +137,7 @@ async function measure(node) {
   const now = Number(/^(\d+)/.exec(r.out)?.[1]) * 1024, before = getNode(node.id).diskBytes || 0;
   if (now > 0 && (!before || Math.abs(now - before) > Math.max(before * 0.02, 5e6))) setNode(node.id, { diskBytes: now });
 }
-const READERS = { bitcoin: readBitcoin, lightning: readLightning, ord: readOrd, nostr: readRelay };
+const READERS = { bitcoin: readBitcoin, lightning: readLightning, ord: readOrd, nostr: readRelay, tor: readTor };
 
 /** Known problems a container's last words point to, in plain language, with the fix when there is one. */
 export function explainFailure(text) {
@@ -197,7 +211,7 @@ async function collect() {
     catch (e) { return { ...base, state: 'attention', note: `It runs but does not answer: ${String(e.message).split('\n').pop().slice(0, 160)}` }; }
   };
   // Bitcoin first: the others compare their height with it.
-  for (const kinds of [['bitcoin'], ['lightning', 'ord', 'nostr']]) {
+  for (const kinds of [['bitcoin'], ['lightning', 'ord', 'nostr', 'tor']]) {
     await Promise.all(NODES.filter((n) => kinds.includes(n.kind)).map(async (n) => { read[n.id] = await readOne(n); }));
   }
   const up1 = NODES.find((n) => cons[n.id]?.state === 'running');

@@ -54,7 +54,7 @@ function mine(pane) {
     el('ul.badges', score.achievements.map((a) => el(`li${a.has ? '.has' : ''}`, el('span.medal', { 'aria-hidden': 'true' }, a.has ? '✓' : a.goal || '·'), el('div', el('b', a.name), el('p', a.about),
       !a.has && a.days > 0 && el('p.way', `${a.days} of ${plural(a.goal, 'day')}`)), el('span.hide', a.has ? 'Earned' : 'Not yet')))),
     el('details', el('summary.muted', { style: 'cursor:pointer' }, 'How points work'), el('ul.rules',
-      el('li', 'A node earns its points when it starts, and again after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on a test network. Regtest and practice nodes earn none.'),
+      el('li', 'A node earns its points when it starts, and again after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on a test network. Regtest, practice nodes and Tor earn none.'),
       el('li', 'A Bitcoin node that checks its whole chain, full or pruned, earns 10 more, once for each network.'),
       el('li', 'A stop starts the count of days again. A restart of up to an hour, for an update, does not.'),
       el('li', 'A start pays at most once a day for each node.'),
@@ -89,11 +89,11 @@ function torSwitch() {
   if (practice) return null;
   const spot = el('div'), box = el('input', { type: 'checkbox', checked: score.tor, onchange: async () => {
     box.disabled = true; spot.replaceChildren(el('p.muted.small', box.checked ? 'Looking for Tor' : 'Saving'));
-    try { await api('/api/board/tor', { on: box.checked }); score.tor = box.checked; spot.replaceChildren(el('p.muted.small', { role: 'status' }, score.tor ? 'On. From now on the leaderboard is asked only through Tor.' : 'Off. The leaderboard is asked straight from this computer.')); }
+    try { await api('/api/board/tor', { on: box.checked }); score.tor = box.checked; spot.replaceChildren(el('p.muted.small', { role: 'status' }, score.tor ? 'On. From now on both are asked only through Tor.' : 'Off. Both are asked straight from this computer.')); }
     catch (e) { box.checked = score.tor; spot.replaceChildren(alertBox(e)); }
     box.disabled = false;
   } });
-  return el('div', el('label.check', box, el('span', 'Reach the leaderboard only through Tor', el('br'), el('span.muted.small', 'Then the leaderboard does not see your internet address. It needs Tor or Tor Browser running on this computer. It covers only the leaderboard: a page you open at agenticademy.org still goes through your browser.'))), spot);
+  return el('div', el('label.check', box, el('span', 'Go only through Tor for the leaderboard and new versions', el('br'), el('span.muted.small', 'Then neither sees your internet address, and without Tor nothing is asked. It needs the Tor card or Tor Browser running. It does not cover a page you open at agenticademy.org, which goes through your browser.'))), spot);
 }
 function joinForm(pane) {
   const name = el('input', { type: 'text', maxLength: 20, autocomplete: 'off', spellcheck: false, placeholder: 'A nickname' }), spot = el('div');
