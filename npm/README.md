@@ -28,12 +28,12 @@ It runs in the background, so you can close the terminal window. After a crash i
 Everything is in one folder, `~/.bitcoiner-starter-agent`:
 
 - `program/` is this package. An update replaces it.
-- `data/` holds your choices, your API key and your connected nodes, and only your user can read it. **An update never touches it.** Coming from a copy you started with `start.sh` or `start.cmd`? The command finds it, asks, and copies its settings here.
+- `data/` holds your choices, your API key, your connected nodes, your points and the agent's memory, and only your user can read it. **An update never touches it.** Coming from a copy you started with `start.sh` or `start.cmd`? The command finds it, asks, and copies its settings here.
 - `dashboard.log` is the log.
 
 The nodes run in Docker and keep their data there. Nothing starts at login unless you turn that on.
 
-The dashboard listens on this computer only. Once a day it asks npm and the nodes' projects if there is a new version. `BITCOINER_CHECK_UPDATES=0` turns that off.
+The dashboard listens on this computer only. Once a day, after you start your first node, it asks npm and the nodes' projects if there is a new version, through Tor if you use it. `BITCOINER_CHECK_UPDATES=0` turns that off.
 
 ## What is inside
 

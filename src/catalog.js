@@ -14,6 +14,7 @@ export const KINDS = {
   lightning: { label: 'Lightning', software: 'LND', about: 'instant payments over channels' },
   ord: { label: 'ord', software: 'ord', about: 'inscriptions and runes explorer' },
   nostr: { label: 'Nostr relay', software: 'strfry', about: 'keeps your notes on your own relay' },
+  tor: { label: 'Tor', software: 'Tor', about: 'a private route for this dashboard' },
 };
 
 const LND_FEES = '--fee.url=https://nodes.lightning.computer/fees/v1/btc-fee-estimates.json';
@@ -84,6 +85,14 @@ export const NODES = [
     id: 'nostr-relay', kind: 'nostr', network: null, port: 7777, portUse: 'WebSocket', innerPort: 7777, env: 'NOSTR_RELAY', ramGB: 0.2,
     defaultMode: 'local',
     modes: { local: { label: 'Private relay', about: 'reachable only from this computer', sizeGB: 1, estimate: true, args: [] } },
+  },
+  {
+    // Only a client: it carries nobody else's traffic, as a relay or as an exit.
+    id: 'tor', kind: 'tor', network: null, port: 9050, portUse: 'SOCKS', innerPort: 9050, env: 'TOR', ramGB: 0.4,
+    defaultMode: 'private',
+    modes: {
+      private: { label: 'Private connection', about: 'only for this computer: the leaderboard and the look for new versions go through Tor', sizeGB: 0.1, estimate: true, args: ['--ClientOnly', '1'] },
+    },
   },
 ].map((n) => ({ ...n, label: n.network ? `${KINDS[n.kind].label} ${NETWORKS[n.network].label.toLowerCase()}` : KINDS[n.kind].label }));
 

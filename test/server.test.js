@@ -22,7 +22,7 @@ test('the page opens and helps before Docker is installed', async () => {
   const s = await (await fetch(`${BASE}/api/status`)).json();
   assert.equal(s.docker.state, 'missing');
   assert.equal(s.next.id, 'install-docker');
-  assert.equal(s.nodes.length, 13);
+  assert.equal(s.nodes.length, 14);
 });
 test('starting a node without Docker explains itself', async () => {
   const r = await post('/api/act', { tool: 'start_node', args: { node: 'btc-regtest' } });
@@ -30,7 +30,7 @@ test('starting a node without Docker explains itself', async () => {
 });
 test('every node tells the page its usual port', async () => {
   const { nodes } = await (await fetch(`${BASE}/api/catalog`)).json();
-  assert.equal(nodes.length, 13); for (const n of nodes) assert.ok(n.port > 1000 && n.port < 65536, n.id);
+  assert.equal(nodes.length, 14); for (const n of nodes) assert.ok(n.port > 1000 && n.port < 65536, n.id);
   assert.equal(nodes.find((n) => n.id === 'btc-testnet4').port, 48332);
 });
 test('looking for nodes needs the page, and a host that is only a name', async () => {
@@ -58,4 +58,8 @@ test('coding tools connect over MCP, in both protocol versions', async () => {
   assert.match(list.text, /recommend_nodes/);
   assert.equal((await (await fetch(`${BASE}/api/status`)).json()).model.harness.name, 'Claude Code');
   for (const p of ['/.well-known/oauth-protected-resource', '/.well-known/oauth-authorization-server/mcp', '/register']) assert.equal((await fetch(BASE + p)).status, 404);
+});
+test('the dashboard does not connect to itself as a server of tools', async () => {
+  const self = await post('/api/tools/connect', { url: `${BASE.replace('127.0.0.1', 'localhost')}/mcp` });
+  assert.equal(self.status, 400); assert.match(self.text, /already has its tools/);
 });

@@ -5,13 +5,14 @@ import { readFileSync } from 'node:fs';
 import { COMPOSE_FILE } from './paths.js';
 
 const HUB = 'https://hub.docker.com/v2/repositories';
-// proof: a page the project itself publishes only for a version it released. Bitcoin Core and strfry
-// have no official image with version tags, so an image alone does not show that a release is real.
+// proof: a page the project itself publishes only for a version it released. Bitcoin Core, strfry
+// and Tor have no official image with version tags, so an image alone does not show that a release is real.
 export const SOURCES = {
   bitcoin: { env: 'BITCOIN_IMAGE', image: 'bitcoin/bitcoin', tag: /^(\d+\.\d+(?:\.\d+)?)$/, proof: (v) => `https://bitcoincore.org/bin/bitcoin-core-${v}/SHA256SUMS`, notes: (v) => `https://bitcoincore.org/en/releases/${v}/` },
   lightning: { env: 'LND_IMAGE', image: 'lightninglabs/lnd', filter: 'v', tag: /^v(\d+\.\d+\.\d+)(?:-beta)?$/, notes: (v, tag) => `https://github.com/lightningnetwork/lnd/releases/tag/${tag}` },
   ord: { env: 'ORD_VERSION', crate: 'ord', tag: /^(\d+\.\d+\.\d+)$/, notes: (v) => `https://github.com/ordinals/ord/releases/tag/${v}` },
   nostr: { env: 'STRFRY_IMAGE', image: 'dockurr/strfry', tag: /^(\d+\.\d+\.\d+)$/, proof: (v) => `https://raw.githubusercontent.com/hoytech/strfry/${v}/CHANGES`, notes: (v) => `https://github.com/hoytech/strfry/blob/${v}/CHANGES` },
+  tor: { env: 'TOR_IMAGE', image: 'dockurr/tor', tag: /^(\d+\.\d+\.\d+\.\d+)$/, proof: (v) => `https://dist.torproject.org/tor-${v}.tar.gz.sha256sum`, notes: (v) => `https://gitlab.torproject.org/tpo/core/tor/-/tags/tor-${v}` },
 };
 
 export function newer(a, b) {

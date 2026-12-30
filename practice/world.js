@@ -46,7 +46,7 @@ export function wipe(id) {
 export const diskBytes = (id) => {
   const n = nodeById(id);
   if (n.kind === 'bitcoin') return n.network === 'regtest' ? 18e6 : n.modes.full.sizeGB * 1e9 * height(n.network).progress;
-  return n.kind === 'nostr' ? 2e6 : 60e6;
+  return ['nostr', 'tor'].includes(n.kind) ? 2e6 : 60e6;
 };
 
 const reward = (h) => Math.floor(5_000_000_000 / 2 ** Math.floor(h / 150)); // regtest halves every 150 blocks

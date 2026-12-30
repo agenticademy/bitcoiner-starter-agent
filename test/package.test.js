@@ -31,9 +31,11 @@ test('it finds older copies, the one used last first', () => {
 test('it copies choices, keys and models, keeps what they replace, and leaves the old folder alone', () => {
   const home = temp(), old = put(home, 'old/data', 1000, '{"nodes":{"btc-signet":{"mode":"pruned"}}}'), to = put(home, 'new/data', 500, '{"nodes":{}}');
   mkdirSync(path.join(old, 'models')); writeFileSync(path.join(old, 'secrets.json'), '{"a":"b"}'); writeFileSync(path.join(old, 'models', 'm'), 'x');
+  for (const f of ['score.json', 'memory.json']) writeFileSync(path.join(old, f), JSON.stringify({ from: f }));
   copySettings(old, to);
   assert.equal(JSON.parse(readFileSync(path.join(to, 'config.json'))).nodes['btc-signet'].mode, 'pruned');
   assert.equal(readFileSync(path.join(to, 'config.json.before'), 'utf8'), '{"nodes":{}}');
+  for (const f of ['score.json', 'memory.json']) assert.equal(JSON.parse(readFileSync(path.join(to, f))).from, f, 'the points and the memory come along');
   assert.ok(existsSync(path.join(to, 'models', 'm')) && existsSync(path.join(old, 'secrets.json')));
   if (process.platform !== 'win32') assert.equal(statSync(path.join(to, 'secrets.json')).mode & 0o77, 0, 'only this user reads the keys');
   writeFileSync(path.join(old, 'config.json'), '{"nodes":');

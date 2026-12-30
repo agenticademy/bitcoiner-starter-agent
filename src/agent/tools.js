@@ -134,7 +134,7 @@ export const TOOLS = [
   },
   {
     name: 'update_software', label: 'Updating a program',
-    about: 'Moves one program (Bitcoin Core, LND, ord or the Nostr relay) to its newest official release and restarts its running nodes. The setup lists the updates there are.',
+    about: 'Moves one program (Bitcoin Core, LND, ord, the Nostr relay or Tor) to its newest official release and restarts its running nodes. The setup lists the updates there are.',
     input: z.object({ kind: z.enum(Object.keys(KINDS)) }),
     async needsYes({ kind }) {
       const u = updates().find((x) => x.kind === kind);
@@ -167,7 +167,7 @@ export const TOOLS = [
   },
   {
     name: 'find_method', label: 'Looking up a method', read: true,
-    about: `Searches the RPC methods and commands of a kind of node (${RPC.bitcoin.methods.length} of Bitcoin Core, ${RPC.lightning.methods.length} of LND, plus ord and the Nostr relay) and shows how to use them.`,
+    about: `Searches the RPC methods and commands of a kind of node (${RPC.bitcoin.methods.length} of Bitcoin Core, ${RPC.lightning.methods.length} of LND, plus ord, the Nostr relay and Tor) and shows how to use them.`,
     input: z.object({ kind: z.enum(Object.keys(KINDS)), search: z.string().describe('A method name or a few words, for example "fee estimate"') }),
     async run({ kind, search }) {
       const list = searchMethods(kind, search);

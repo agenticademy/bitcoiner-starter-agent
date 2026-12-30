@@ -12,6 +12,17 @@ let held = 0, draft = null; // until when the words under the agent stay, and wh
 let thread = crypto.randomUUID();
 try { thread = (sessionStorage.thread ||= thread); } catch { /* a browser may refuse storage inside another site */ }
 
+/** Shows a kept conversation and goes on with it, or starts an empty one. */
+export function openThread(id = crypto.randomUUID(), messages = []) {
+  sending?.abort(); hush();
+  thread = id; try { sessionStorage.thread = id; } catch { /* then until the page reloads */ }
+  $('#asks').querySelectorAll('.own').forEach((n) => n.remove());
+  log.replaceChildren(); center.classList.toggle('talking', messages.length > 0);
+  for (const m of messages) add(m.who === 'me' ? el('div.msg.me', m.text) : el('div.msg.it', ...markdown(m.text)));
+  if (status) setAgentStatus(status);
+}
+export const threadNow = () => thread;
+
 export function initAgent(d) {
   deps = d;
   if (practice) text.placeholder = 'Ask the practice agent';
@@ -72,9 +83,22 @@ function needsModel() {
     !tool && el('div', el('button.primary', { onclick: () => deps.openModel() }, 'Add a model'))));
 }
 
+/** Another AI agent in this browser asks, over WebMCP. It gets a conversation of its own, and the person sees it here. */
+let waitingOutside = null; // ends its call when the person moves on without answering an approval
+export async function askFromOutside(request) {
+  if (sending || $('#asks').children.length) return { error: 'The agent is busy, or waits for the user. Try again in a moment.' };
+  if (!talks()) return { error: 'This dashboard has no model yet, so its agent cannot answer. The user adds one with "Add a model".' };
+  hush(); aloud = false; held = 0;
+  $('#chips').replaceChildren();
+  add(el('p.muted.small', 'Another AI agent in this browser asks:'));
+  const said = await turn({ text: request, thread: crypto.randomUUID(), outside: true }, add(el('div.msg.me', request)));
+  return said ? { answer: said } : { error: 'The agent did not finish.' };
+}
+
 async function say(words, byVoice = false) {
   words = words.trim();
   if (!words) return;
+  waitingOutside?.('');
   aloud = byVoice; held = 0; hush();
   if (!byVoice) { text.value = ''; grow(); }
   $('#chips').replaceChildren(); $('#asks').querySelectorAll('.own').forEach((n) => n.remove());
@@ -84,7 +108,7 @@ async function say(words, byVoice = false) {
 
 async function turn(body, mine) {
   const ctl = sending = new AbortController(), steps = new Map();
-  let bubble = null, raw = '', paused = false;
+  let bubble = null, raw = '', paused = false, said = '', later = null;
   $('#send').textContent = 'Stop'; $('#send').classList.remove('primary');
   setMood('thinking', 'Thinking');
   const slow = setTimeout(() => { if (sending === ctl && !raw && !steps.size) mood.textContent = status.model.active?.source === 'local' ? 'Reading everything for the first time. The next answers are faster.' : 'Still thinking'; }, 12000);
@@ -93,9 +117,10 @@ async function turn(body, mine) {
     calling: () => { if (!raw.trim()) bubble?.remove(); bubble = null; raw = ''; },
     retract: () => { bubble?.remove(); bubble = null; raw = ''; },
     tool: (e) => { setMood('acting', e.status === 'running' ? e.label : 'Thinking'); if (e.status !== 'running') setMood('thinking', 'Thinking'); showStep(steps, e); },
-    approval: (e) => { paused = true; askHere(e.asks); answer(`I need your yes first: ${e.asks.map((a) => a.title).join('. ')}`, aloud); },
-    answer: (e) => { react('done'); bubble ||= add(el('div.msg.it')); bubble.replaceChildren(...markdown(e.text)); atEnd(); answer(e.text, aloud); },
+    approval: (e) => { paused = true; later = askHere(e.asks, body); answer(`I need your yes first: ${e.asks.map((a) => a.title).join('. ')}`, aloud); },
+    answer: (e) => { said = e.text; react('done'); bubble ||= add(el('div.msg.it')); bubble.replaceChildren(...markdown(e.text)); atEnd(); answer(e.text, aloud); },
     error: (e) => { react('error'); add(el('div.msg.bad', e.text)); },
+    remembered: () => { add(el('p.muted.small', 'Saved to memory.')); },
     secret: (e) => { react('no'); mine?.replaceChildren('[A secret, removed]'); add(el('div.msg.bad', e.text)); },
   };
   try {
@@ -119,6 +144,7 @@ async function turn(body, mine) {
   if (paused) setMood('asking', 'I need your yes before I go on.'); // and the node it asks about stays lit
   else { setAgentStatus(status); rest(); }
   document.dispatchEvent(new Event('visibilitychange')); // refresh the cards now
+  return later || said;
 }
 
 /** Mining is always on the practice node, so that tool does not name it. */
@@ -168,15 +194,19 @@ function askCard(a, onAnswer, cls = '') {
   return card;
 }
 /** The dashboard's own agent asks: one card per risky call, then the turn goes on with every answer. */
-function askHere(asks) {
+function askHere(asks, { thread: of, outside } = {}) {
   const about = asks.map((a) => nodeOf(a.tool, a)).find(Boolean);
   if (about) workOn(about);
   const decisions = {};
+  let end;
+  const over = new Promise((r) => { end = r; });
+  if (outside) waitingOutside = end;
   $('#asks').append(...asks.map((a) => askCard(a, (v) => {
     decisions[a.id] = v;
     add(el('p.muted.small', `${v === 'yes' ? 'You said yes' : 'You said no'}: ${a.title}`));
-    if (Object.keys(decisions).length === asks.length) turn({ decisions });
+    if (Object.keys(decisions).length === asks.length) end(turn({ decisions, ...(outside ? { thread: of, outside } : {}) }));
   }, '.own')));
+  return over;
 }
 /** A connected coding tool asks: its call is waiting on the server for this answer. */
 export function showApprovals(list) {

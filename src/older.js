@@ -82,14 +82,15 @@ export function olderCopies(home = os.homedir(), platform = process.platform) {
   return found.sort((a, b) => lastUsed(b) - lastUsed(a));
 }
 
-/** Copies the choices, keys and models. The old folder stays as it is, and so do settings it replaces, under another name. */
+const OWN = ['config.json', 'secrets.json', 'score.json', 'memory.json'];
+/** Copies the choices, keys, points, memory and models. The old folder stays as it is, and so do settings it replaces, under another name. */
 export function copySettings(from, to) {
   JSON.parse(readFileSync(path.join(from, 'config.json'), 'utf8')); // a broken file is not worth copying
   mkdirSync(to, { recursive: true, mode: 0o700 });
   const copy = (a, b) => cpSync(a, b, { recursive: true, preserveTimestamps: true, mode: constants.COPYFILE_FICLONE });
-  for (const f of ['config.json', 'secrets.json']) if (existsSync(path.join(to, f))) copy(path.join(to, f), path.join(to, `${f}.before`));
-  for (const f of ['config.json', 'secrets.json', 'models']) if (existsSync(path.join(from, f))) copy(path.join(from, f), path.join(to, f));
-  for (const f of ['config.json', 'secrets.json']) if (existsSync(path.join(to, f))) chmodSync(path.join(to, f), 0o600);
+  for (const f of OWN) if (existsSync(path.join(to, f))) copy(path.join(to, f), path.join(to, `${f}.before`));
+  for (const f of [...OWN, 'models']) if (existsSync(path.join(from, f))) copy(path.join(from, f), path.join(to, f));
+  for (const f of OWN) if (existsSync(path.join(to, f))) chmodSync(path.join(to, f), 0o600);
 }
 
 /** Ends a program. On Windows a program cannot be asked, so it ends with everything it started. */

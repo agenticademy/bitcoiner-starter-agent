@@ -10,12 +10,13 @@ import './helpers.js';
 const windows = process.platform === 'win32', dir = mkdtempSync(path.join(os.tmpdir(), 'finder-'));
 const fake = path.join(dir, 'ssh'), told = path.join(dir, 'told');
 process.env.BITCOINER_SSH = fake;
-const { argsOf, connectFound, findNodes, options, settings } = await import('../src/finder.js');
+const { argsOf, connectFound, connectNew, findNodes, lookAgain, options, settings, wanted } = await import('../src/finder.js');
 const { connectionOf, disconnectNode } = await import('../src/connected.js');
 const { closeTunnels, hostName, readFiles } = await import('../src/other.js');
 const { nodeById } = await import('../src/catalog.js');
 const { callMethod } = await import('../src/rpc/index.js');
 const { snapshot } = await import('../src/nodes.js');
+const { brief } = await import('../src/advisor.js');
 
 test('what runs is read from its command line, also with a space in a path', () => {
   assert.deepEqual(argsOf('/opt/bin/bitcoind -conf=/a/b.conf -datadir=/Volumes/My Disk/btc -server'), ['/opt/bin/bitcoind', '-conf=/a/b.conf', '-datadir=/Volumes/My Disk/btc', '-server']);
@@ -82,7 +83,22 @@ test('a node that restarted has a new cookie, and it is read again', { skip: win
   assert.equal(await callMethod('btc-signet', 'getblockcount'), 5);
   for (const id of ['btc-signet', 'ord-testnet4', 'nostr-relay']) { disconnectNode(nodeById(id)); assert.equal(connectionOf(id), null); }
 });
+test('a node that starts later on a computer they chose connects by itself, unless they took it off', { skip: windows }, async () => {
+  const none = async () => [], later = (n) => ({ now: Date.now() + n * 3600_000 });
+  assert.deepEqual(await connectNew(none, later(1)), [], 'not before a yes');
+  lookAgain('ana@mini', true);
+  wanted('nostr-relay', false, 'ana@mini');
+  assert.deepEqual(await connectNew(async () => ['ord-testnet4'], later(2)), ['btc-signet'], 'not the one taken off, nor a card in use');
+  assert.deepEqual(await connectNew(none, later(2)), [], 'not again so soon');
+  assert.equal(connectionOf('btc-signet').ssh, 'ana@mini');
+  const { readFileSync } = await import('node:fs'), { DATA } = await import('../src/paths.js');
+  assert.match(brief(await snapshot(0)), /btc-signet: .*runs elsewhere/, 'the agent knows about it');
+  assert.doesNotMatch(readFileSync(path.join(DATA, 'config.json'), 'utf8'), /__cookie__:/, 'no credential beside the address');
+  lookAgain('ana@mini', false); disconnectNode(nodeById('btc-signet'));
+  assert.deepEqual(await connectNew(none, later(4)), [], 'not after they stop it');
+});
 test('a computer that does not let us in says what to do', { skip: windows }, async () => {
   await assert.rejects(findNodes('ana@closed'), /ssh-copy-id ana@closed/);
+  await assert.rejects(findNodes('ana@closed'), { command: 'ssh-copy-id ana@closed' }, 'the page offers it to copy');
   assert.ok(existsSync(told));
 });

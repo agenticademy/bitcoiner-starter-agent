@@ -32,8 +32,26 @@ export function setNode(id, patch) {
 }
 export function setModel(model) { config.model = model; write(FILE, config); }
 
+/** The remote MCP servers the user connected: [{ url, name, on }]. Their tokens are in data/secrets.json. */
+export const getServers = () => config.servers || [];
+export function setServers(servers) { config.servers = servers; write(FILE, config); }
+
 export const getSite = () => config.site;
 export function setSite(allowed) { config.site = { ...config.site, allowed, at: new Date().toISOString() }; write(FILE, config); }
+
+/** Other computers where the dashboard looks for new nodes by itself: { "ana@mini": { not: [ids the user took off] } }. */
+export const getComputers = () => config.computers || {};
+export function setComputer(host, value) { config.computers = { ...getComputers(), [host]: value }; write(FILE, config); }
+
+/** Points and achievements: data/score.json, written by score.js. */
+const SCORE = path.join(DATA, 'score.json');
+export const getScore = () => read(SCORE, {});
+export const setScore = (value) => write(SCORE, value);
+
+/** What the agent remembers, if the user turned it on: data/memory.json, written by memory.js. */
+const MEMORY = path.join(DATA, 'memory.json');
+export const getMemory = () => read(MEMORY, {});
+export const setMemory = (value) => write(MEMORY, value);
 
 export const getSecret = (name) => read(SECRETS, {})[name];
 export function setSecret(name, value) {

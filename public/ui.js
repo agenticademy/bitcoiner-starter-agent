@@ -36,7 +36,7 @@ export async function api(path, body) {
   try { r = await server.fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': MODE }, body: JSON.stringify(body) } : { cache: 'no-store' }); }
   catch { throw new Error(`The dashboard's server is not answering. ${started.restart ? `To start it again, run this in a terminal: ${started.restart}` : 'Is its terminal window still open?'}`); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered ${r.status}.`), { ownTab: j.ownTab, install: j.install });
+  if (!r.ok) throw Object.assign(new Error(j.error || `The server answered ${r.status}.`), { ownTab: j.ownTab, install: j.install, command: j.command });
   return j;
 }
 
@@ -58,7 +58,7 @@ $('#dialog-close')?.addEventListener('click', closeDialog);
 dialog?.addEventListener('click', (e) => { if (e.target === dialog) closeDialog(); });
 
 export const ownTabLink = (cls = '') => el(`a.button${cls}`, { href: ownTab, target: '_blank' }, 'Open in its own tab');
-export const alertBox = (e) => (e.ownTab && framed ? el('div.warn', { role: 'alert' }, el('p', e.message), el('div.end', ownTabLink('.primary'))) : el('div.alert', { role: 'alert' }, e.message || String(e)));
+export const alertBox = (e) => (e.ownTab && framed ? el('div.warn', { role: 'alert' }, el('p', e.message), el('div.end', ownTabLink('.primary'))) : el('div.alert', { role: 'alert' }, e.message || String(e), e.command && command(e.command)));
 
 /** Runs an async action from a button: shows it is busy, and puts any error in a box. */
 export async function busy(button, text, work, errorSpot) {

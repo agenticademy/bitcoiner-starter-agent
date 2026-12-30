@@ -71,8 +71,9 @@ try {
   execFileSync('tar', ['-xf', 'old.tar', '-C', path.relative(TMP, old)], { cwd: TMP });
   symlinkSync(path.join(ROOT, 'node_modules'), path.join(old, 'node_modules'), 'junction');
   mkdirSync(oldData);
-  const settings = { nodes: { 'btc-signet': { port: 38999 } }, model: null, site: { allowed: true, at: '2026-12-28' }, connected: { 'btc-mainnet': { kind: 'bitcoin' } } };
+  const settings = { nodes: { 'btc-signet': { port: 38999, started: true } }, model: null, site: { allowed: true, at: '2026-12-28' }, connected: { 'btc-mainnet': { kind: 'bitcoin' } } };
   writeFileSync(path.join(oldData, 'config.json'), JSON.stringify(settings)); writeFileSync(path.join(oldData, 'secrets.json'), '{"anthropic":"not-a-real-key"}');
+  writeFileSync(path.join(oldData, 'memory.json'), '{"on":true,"about":"I like tests","chats":[]}');
   const terminal = spawn(process.execPath, ['src/server.js'], { cwd: old, env: { ...env, BITCOINER_SITE: SITE }, stdio: 'ignore' }); started.push(terminal);
   await until('the older copy', () => get('/api/catalog'));
   assert.equal(await hello(), null, 'it is really one from before the package');
@@ -84,7 +85,7 @@ try {
   let h = await hello();
   assert.ok(h.service); assert.equal(h.data, DATA); assert.ok(terminal.exitCode !== null || terminal.signalCode, 'the older one ended');
   assert.equal((await get('/api/status')).nodes.find((n) => n.id === 'btc-signet').port, 38999);
-  assert.match(readFileSync(path.join(DATA, 'secrets.json'), 'utf8'), /not-a-real-key/); assert.deepEqual(JSON.parse(readFileSync(path.join(oldData, 'config.json'))), settings, 'the old folder stays');
+  assert.match(readFileSync(path.join(DATA, 'secrets.json'), 'utf8'), /not-a-real-key/); assert.equal((await get('/api/memory')).about, 'I like tests', 'the memory comes along'); assert.deepEqual(JSON.parse(readFileSync(path.join(oldData, 'config.json'))), settings, 'the old folder stays');
   const site = await get('/api/site');
   assert.ok(site.allowed && site.sites.includes(SITE), 'the page it was approved for still works');
   assert.match(site.folder, /\.bitcoiner-starter-agent.data$/);
