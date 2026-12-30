@@ -265,7 +265,7 @@ function showFound(spot, r, where) {
     el('div.row', { style: 'justify-content:space-between;align-items:center' }, el('b', r.nodes.length ? `I found ${r.nodes.length === 1 ? 'one' : r.nodes.length} ${where}` : `I found no running node ${where}`), go), error,
     r.nodes.length ? el('ul.found', r.nodes.map((n) => el('li', el('span', el('b', n.label), el('span.muted', ` ${n.place}`)), el(`span.${n.state === 'free' ? 'ready' : 'off'}`, FOUND[n.state])))) : '',
     r.missed.length ? el('div', el('p.muted.small', 'I also saw these, but could not use them:'), el('ul.small', r.missed.map((m) => el('li', `${m.what}: ${m.why}`)))) : '',
-    r.host && !go.hidden ? el('label.check', look, el('span', 'Next time, connect new nodes there by yourself')) : '',
+    r.host && !go.hidden ? el('label.check', look, el('span', 'Connect new nodes there automatically next time')) : '',
     others ? el('label.check', swap, el('span', others === 1 ? 'Use this one on that card instead' : `Use these on those ${others} cards instead`)) : ''));
 }
 
