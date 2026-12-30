@@ -19,7 +19,7 @@ export function updateModel(m) {
 }
 
 const TABS = {
-  tool: ['Your coding tool', 'Claude Code, Cursor, Codex, OpenCode. It uses the plan you already have.'],
+  tool: ['Your coding tool', 'Claude Code, Cursor, Codex, OpenCode. It counts against the plan you already have.'],
   key: ['Your API key', `Anthropic, OpenAI, OpenRouter${practice ? ' or Gemini' : ', Gemini, or any compatible server'}. You pay your provider.`],
   free: ['A free model', `Downloads once from Hugging Face and runs ${practice ? 'in this browser' : 'on this computer'}. Private.`],
 };
@@ -54,6 +54,7 @@ function toolPane(pane) {
   pane.replaceChildren(...[
     info.harness.connected && el('div.good', `${info.harness.name} is connected.`),
     el('p', 'Connect the tool you already use. It gets the same actions as the agent here, you talk to it in its own window, and this page shows what it does and asks for your yes on risky steps.'),
+    el('div.warn', 'What your tool does here counts against your plan. It can use up your allowance or add extra charges, so check your plan and its limits first.'),
     el('div.pills', data.harnesses.map((x) => el('button', { 'aria-pressed': String(x.id === harness), onclick: () => { harness = x.id; toolPane(pane); } }, x.label))),
     h.link && el('div', el('a.button.primary', { href: h.link }, h.linkLabel)),
     h.command && [el('p.muted', h.link ? 'Or paste this in a terminal:' : 'Paste this in a terminal:'), command(h.command)],
@@ -67,11 +68,11 @@ function toolPane(pane) {
 
 let provider = 'anthropic';
 function keyPane(pane) {
-  const p = data.providers.find((x) => x.id === provider), spot = el('div'), listId = 'model-ids';
+  const p = data.providers.find((x) => x.id === provider), spot = el('div'), listId = 'model-ids', who = p.custom ? 'your provider' : p.label;
   const key = el('input', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: p.saved ? 'Saved. Leave empty to use it again' : p.custom ? 'Only if the server asks for one' : 'Paste your key' });
   const base = el('input', { type: 'text', spellcheck: false, placeholder: 'http://127.0.0.1:11434/v1' });
   const model = el('input', { type: 'text', spellcheck: false, placeholder: 'Leave empty and I pick a good one' }); model.setAttribute('list', listId);
-  const ids = el('datalist', { id: listId }), remember = el('input', { type: 'checkbox', checked: true });
+  const ids = el('datalist', { id: listId }), remember = el('input', { type: 'checkbox', checked: true }), agree = el('input', { type: 'checkbox' });
   pane.replaceChildren(...[
     el('div.pills', data.providers.map((x) => el('button', { 'aria-pressed': String(x.id === provider), onclick: () => { provider = x.id; keyPane(pane); } }, x.label))),
     p.note && el('p.muted', `${p.note}.`),
@@ -82,8 +83,10 @@ function keyPane(pane) {
       el('button', { onclick: (e) => busy(e.currentTarget, 'Asking', async () => { const r = await api('/api/model/list', { provider, apiKey: key.value, baseURL: base.value.trim() }); ids.replaceChildren(...r.models.map((m) => el('option', { value: m }))); if (!model.value) model.value = r.best || ''; spot.replaceChildren(el('p.muted.small', `${r.models.length} models. Click the box to choose.`)); }, spot) }, 'Show models')),
     practice ? el('p.muted.small', 'Your key goes from this browser straight to the provider, and to nobody else. It is kept for this tab only: close the tab and it is gone.') : el('label.check', remember, el('span', 'Remember it on this computer', el('br'), el('span.muted.small', `It is saved in ${started.folder}/secrets.json, which only your user can read, and is sent only to the provider.`))),
     spot,
-    el('div.end', el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Testing it', async () => { await api('/api/model/key', { provider, apiKey: key.value, model: model.value.trim(), baseURL: base.value.trim(), remember: remember.checked }); await refresh(); closeDialog(); }, spot) }, 'Connect')),
-    el('p.muted.small', 'I test that the model can use tools before I accept it. Your provider charges for what the agent uses.'),
+    el('div.warn', `Using this key can use up your allowance with ${who} or add charges to your bill there. An agent makes many calls for one request. Set a spending limit in your account first, and check its minimum age: some providers are for adults only.`),
+    el('label.check', agree, el('span', `I know that ${who} may charge me`)),
+    el('div.end', el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Testing it', async () => { if (!agree.checked && (key.value || !p.custom)) throw new Error('Tick the box about charges to go on.'); await api('/api/model/key', { provider, apiKey: key.value, model: model.value.trim(), baseURL: base.value.trim(), remember: remember.checked }); await refresh(); closeDialog(); }, spot) }, 'Connect')),
+    el('p.muted.small', 'I test that the model can use tools before I accept it. That test already uses a little of your allowance.'),
   ].filter(Boolean));
 }
 
@@ -103,6 +106,7 @@ function freePane(pane) {
         m.ready && el('button.quiet', { onclick: async () => { await api('/api/model/delete', { id: m.id }); openModel('free'); } }, 'Delete file')];
     };
     pane.replaceChildren(...[
+      el('div.warn', 'A small free model can be wrong, make things up or misread what you ask. Check what it says before you act on it, above all with real coins. It is not financial advice.'),
       ...(practice ? [el('p', 'Without a model I understand a few set requests. With one, you can talk to me freely. It runs inside this browser, on your graphics card: it is free, needs no key, and what you write stays here.'), !o.supported && el('div.warn', o.why)] : [el('p', `Free, and tested by us at running this dashboard. This computer has ${o.memoryGB} GB of memory, shared with your nodes.`)]),
       !practice && !o.supported && el('div.warn', 'There is no ready-made model runner for this computer. Run a model with Ollama or LM Studio instead, and connect it under "Your API key", Other.'),
       l.phase === 'error' && el('div.alert', l.error),
