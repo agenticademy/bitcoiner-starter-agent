@@ -108,18 +108,16 @@ const POST = {
     try { return { result: await callMethod(node, method, list) }; } catch (e) { throw new NodeError(e.message); }
   },
   // Nodes the user already runs. The agent has no tool for this: only a person types a password.
-  '/api/connect': async ({ node, ...how }, framed) => {
-    if (framed) throw new OwnTab(); // no password is typed inside another page
+  // It works inside the site too: the browser keeps the site from reading what is typed here, and a
+  // connected node is only ever looked at.
+  '/api/connect': async ({ node, ...how }) => {
     const n = mustFind(node), now = (await snapshot(0)).nodes.find((x) => x.id === node);
     if (now.container === 'running') throw new NodeError(`Stop ${node} here first. A card shows one node: the one in this dashboard, or yours.`);
     await connectNode(n, how); forget(); return { ok: true };
   },
   // Looks for them, here or on the one computer the user names, and connects what they choose.
-  '/api/find': async ({ host }, framed) => {
-    if (framed) throw new OwnTab(); // the site never learns the name of another computer, or picks one
-    return findNodes(host, (await snapshot(0)).nodes.filter((x) => x.container === 'running').map((x) => x.id));
-  },
-  '/api/find/connect': async ({ id, replace }, framed) => { if (framed) throw new OwnTab(); const connected = connectFound(String(id), !!replace); forget(); return { connected }; },
+  '/api/find': async ({ host }) => findNodes(host, (await snapshot(0)).nodes.filter((x) => x.container === 'running').map((x) => x.id)),
+  '/api/find/connect': async ({ id, replace }) => { const connected = connectFound(String(id), !!replace); forget(); return { connected }; },
   '/api/disconnect': async ({ node }) => { disconnectNode(mustFind(node)); forget(); return { ok: true }; },
   '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(); return { ok: answer(id, !!yes) }; },
   // The user's yes to showing this dashboard on the site. The framed page can only take it back.
@@ -237,7 +235,7 @@ const server = createServer((req, res) => {
     if (e instanceof OwnTab) return json(res, 409, { error: e.message, ownTab: true });
     const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError || e instanceof BoardError;
     if (!known && !(e instanceof Refused)) console.error(`${req.method} ${req.url.split('?')[0]}:`, e);
-    return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.' });
+    return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.', ...(e instanceof OtherError && e.command ? { command: e.command } : {}) });
   });
 });
 server.on('error', (e) => {

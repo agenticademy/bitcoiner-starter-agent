@@ -5,7 +5,8 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { run } from './run.js';
 
-export class OtherError extends Error {}
+/** When the way out is a command for the user's own terminal, `command` is that command, for the page to offer. */
+export class OtherError extends Error { constructor(message) { super(message); this.command = /"(ssh(?:-copy-id)? [^"]+)"/.exec(message)?.[1]; } }
 const SSH = process.env.BITCOINER_SSH || 'ssh'; // for tests
 const NAME = /^(?:[a-z0-9_][a-z0-9._-]{0,63}@)?[a-z0-9](?:[a-z0-9._-]{0,251}[a-z0-9])?$/i;
 export function hostName(text) {

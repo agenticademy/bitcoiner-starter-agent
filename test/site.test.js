@@ -25,6 +25,7 @@ test('before the yes, the site gets only the page that asks for it', async () =>
   const r = await framedBy('/embed');
   assert.equal(r.status, 200); assert.match(r.text, /connect\.js/); assert.doesNotMatch(r.text, /app\.js/);
   assert.equal((await post('/api/act', { tool: 'check_setup', args: {} })).status, 403);
+  for (const p of ['/api/find', '/api/connect']) assert.equal((await post(p, { host: 'x' })).status, 403, p);
   assert.equal((await post('/api/site', { allow: true })).status, 403, 'the frame cannot approve itself');
   for (const h of [{ Origin: 'https://agenticademy.org' }, { 'Sec-Fetch-Site': 'cross-site' }]) assert.equal((await post('/api/site', { allow: true }, 'page', h)).status, 403, 'nor can the site');
 });
@@ -51,6 +52,14 @@ test('on the site, no yes deletes data or changes mainnet', async () => {
   for (const yes of [false, true]) assert.equal((await post('/api/act', { tool: 'restart_node', args: { node: 'btc-mainnet' }, yes })).status, 409);
   for (const p of ['send/preview', 'send/confirm', 'channel/preview', 'channel/confirm', 'receive']) assert.equal((await post(`/api/wallet/lnd-mainnet/${p}`, { token: 'x' })).status, 409, p);
   assert.equal((await prepare('restart_node', { node: 'btc-regtest' }, { framed: true })).error, undefined, 'practice nodes work');
+});
+test('nodes can be found and connected without leaving the site, once it is approved', async () => {
+  assert.equal((await post('/api/find', { host: 'a b' })).status, 400, 'it looks at the name it was given');
+  assert.match((await post('/api/find', { host: 'a b' })).text, /after ssh/);
+  assert.equal((await post('/api/find/connect', { id: 'made-up' })).status, 400);
+  const r = await post('/api/connect', { node: 'btc-signet', url: 'http://127.0.0.1:9/' });
+  assert.equal(r.status, 400); assert.doesNotMatch(r.text, /ownTab/);
+  for (const p of ['/api/find', '/api/connect']) assert.equal((await post(p, { host: 'x' }, 'embed', { Origin: 'https://agenticademy.org' })).status, 403, 'the site itself still cannot ask');
 });
 test('seed words stop on the site too, and the yes can be taken back', async () => {
   const words = `${'abandon '.repeat(11)}about`;
