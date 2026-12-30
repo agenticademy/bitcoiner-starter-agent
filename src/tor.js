@@ -50,8 +50,17 @@ async function route(host, port, signal) {
     return release();
   } catch { socket.destroy(); throw new TorError(NO_WAY); }
 }
-/** Like fetch, for one small JSON answer. */
-export async function overTor(address, { method = 'GET', headers = {}, body, signal } = {}) {
+/** Like fetch, for one small answer. A page that moved is followed, also through Tor, and never from https to http. */
+export async function overTor(address, init = {}) {
+  let r = await once(address, init);
+  for (let i = 0; i < 3 && !init.body && r.moved; i++) {
+    const to = new URL(r.moved, address);
+    if (new URL(address).protocol === 'https:' && to.protocol !== 'https:') break;
+    address = to.href; r = await once(address, init);
+  }
+  return r;
+}
+async function once(address, { method = 'GET', headers = {}, body, signal } = {}) {
   const url = new URL(address), safe = url.protocol === 'https:';
   const socket = await route(url.hostname, Number(url.port) || (safe ? 443 : 80), signal);
   try {
@@ -61,7 +70,7 @@ export async function overTor(address, { method = 'GET', headers = {}, body, sig
         try {
           const parts = []; let size = 0;
           for await (const p of res) { size += p.length; if (size > MOST) throw new Error('too long'); parts.push(p); }
-          ok({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, json: async () => JSON.parse(Buffer.concat(parts).toString()) });
+          ok({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, moved: res.statusCode >= 300 && res.statusCode < 400 ? res.headers.location : null, json: async () => JSON.parse(Buffer.concat(parts).toString()) });
         } catch (e) { no(e); }
       });
       req.on('error', no); req.end(body);

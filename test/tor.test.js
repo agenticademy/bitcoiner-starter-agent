@@ -9,6 +9,7 @@ const asked = []; let refuse = 0, status = 200, direct = 0;
 const site = http.createServer(async (req, res) => {
   let body = ''; for await (const c of req) body += c;
   if (!asked.some((a) => a.port === req.socket.remotePort)) direct++;
+  if (req.url === '/moved') { res.writeHead(301, { Location: 'http://elsewhere.invalid/api' }); return res.end(); }
   res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(status === 200 ? JSON.stringify({ total: 0, players: [], got: body }) : '<html>');
 }).listen(0, '127.0.0.1');
 const tor = net.createServer((s) => {
@@ -37,6 +38,10 @@ const { board, scoreView, useTor } = await import('../src/score.js');
 test('the site name goes to Tor as a name, and the answer comes back', async () => {
   const r = await overTor('http://leaderboard.invalid/api', { method: 'POST', body: '{"é":1}' });
   assert.equal((await r.json()).got, '{"é":1}'); assert.deepEqual([asked[0].host, asked[0].kind], ['leaderboard.invalid', 3]);
+});
+test('a page that moved is followed through Tor too', async () => {
+  assert.equal((await overTor('http://leaderboard.invalid/moved')).status, 200);
+  assert.equal(asked.at(-1).host, 'elsewhere.invalid'); assert.equal(direct, 0);
 });
 test('once chosen, the leaderboard is asked only through Tor', async () => {
   assert.equal(scoreView().tor, false);
