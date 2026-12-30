@@ -87,12 +87,11 @@ export const NODES = [
     modes: { local: { label: 'Private relay', about: 'reachable only from this computer', sizeGB: 1, estimate: true, args: [] } },
   },
   {
-    // Never an exit: ExitRelay 0 means that no traffic of others leaves for the web from here.
+    // Only a client: it carries nobody else's traffic, as a relay or as an exit.
     id: 'tor', kind: 'tor', network: null, port: 9050, portUse: 'SOCKS', innerPort: 9050, env: 'TOR', ramGB: 0.4,
     defaultMode: 'private',
     modes: {
       private: { label: 'Private connection', about: 'only for this computer: the leaderboard and the look for new versions go through Tor', sizeGB: 0.1, estimate: true, args: ['--ClientOnly', '1'] },
-      relay: { label: 'Relay', about: 'the same, and it also passes on encrypted traffic of other people. Never as an exit. It needs a fast connection and a port opened on your router', sizeGB: 0.2, estimate: true, args: ['--ExitRelay', '0', '--MaxMemInQueues', '256MB'] },
     },
   },
 ].map((n) => ({ ...n, label: n.network ? `${KINDS[n.kind].label} ${NETWORKS[n.network].label.toLowerCase()}` : KINDS[n.kind].label }));
@@ -105,14 +104,7 @@ export const TUNING = {
   dbcache: { kinds: ['bitcoin'], unit: 'MB', min: 100, max: 16000, about: 'memory for the block database. More makes the first sync faster', args: (v) => [`-dbcache=${v}`] },
   maxconnections: { kinds: ['bitcoin'], min: 8, max: 125, about: 'most peers at once. Fewer uses less bandwidth', args: (v) => [`-maxconnections=${v}`] },
   prune_gb: { kinds: ['bitcoin'], unit: 'GB', min: 1, max: 500, mode: 'pruned', about: 'how many GB of recent blocks a pruned node keeps', args: () => [] },
-  relay_mbit: { kinds: ['tor'], unit: 'Mbit/s', min: 10, max: 1000, mode: 'relay', standard: 16, about: 'the most a relay uses of your connection, each way. Tor asks for 10 or more', args: (v) => ['--RelayBandwidthRate', `${v}MBits`, '--RelayBandwidthBurst', `${v}MBits`] },
-  relay_gb_month: { kinds: ['tor'], unit: 'GB', min: 100, max: 100000, mode: 'relay', standard: 500, about: 'the most a relay moves in a month, each way. Then it rests until the next month', args: (v) => ['--AccountingMax', `${v}GBytes`] },
-  relay_port: { kinds: ['tor'], min: 1024, max: 65535, mode: 'relay', standard: 9001, about: 'the TCP port to open on your router, to this computer', args: (v) => ['--ORPort', `0.0.0.0:${v}`] },
-  relay_contact: { kinds: ['tor'], text: true, max: 80, mode: 'relay', about: 'an email or web address where Tor can tell you of a problem. Everyone can read it', args: (v) => ['--ContactInfo', v] },
 };
-/** Goes into a command line, so only what an address needs. */
-export const CONTACT = /^[A-Za-z0-9][\w.@+:/-]{4,79}$/;
-export const isRelay = (node, saved = {}) => node.kind === 'tor' && saved.mode === 'relay';
 export const PRUNE_DEFAULT_GB = { mainnet: 10, signet: 2, testnet4: 2 };
 
 export const hasMode = (node, mode) => typeof mode === 'string' && Object.hasOwn(node.modes, mode);
@@ -122,10 +114,7 @@ export function nodeArgs(node, saved = {}) {
   const mode = hasMode(node, saved.mode) ? saved.mode : node.defaultMode;
   const args = [...node.modes[mode].args];
   if (mode === 'pruned') args.push(`-prune=${(saved.prune_gb ?? PRUNE_DEFAULT_GB[node.network]) * 1000}`);
-  for (const [key, t] of Object.entries(TUNING)) {
-    const value = saved[key] ?? t.standard;
-    if (value !== undefined && t.kinds.includes(node.kind) && (node.kind !== 'tor' || t.mode === mode)) args.push(...t.args(value));
-  }
+  for (const [key, t] of Object.entries(TUNING)) if (saved[key] !== undefined && t.kinds.includes(node.kind)) args.push(...t.args(saved[key]));
   return args;
 }
 

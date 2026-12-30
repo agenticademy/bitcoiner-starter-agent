@@ -23,9 +23,8 @@ test('no two nodes share a port', () => {
   const ports = NODES.flatMap((n) => [n.port, ...Object.values(n.extraPorts || {})]);
   assert.equal(new Set(ports).size, ports.length);
 });
-test('compose publishes every port on this computer only, except the one of a Tor relay that the user chose', () => {
-  for (const m of compose.matchAll(/^\s+ports: \[(.+)\]$/gm)) for (const p of m[1].split(', ')) if (!p.startsWith('"${TOR_RELAY_HOST:-127.0.0.1}:')) assert.match(p, /^"127\.0\.0\.1:/);
-  assert.equal(compose.split('TOR_RELAY_HOST').length, 2);
+test('compose publishes every port on this computer only', () => {
+  for (const m of compose.matchAll(/^\s+ports: \[(.+)\]$/gm)) for (const p of m[1].split(', ')) assert.match(p, /^"127\.0\.0\.1:/);
 });
 test('modes and settings become arguments', () => {
   const btc = nodeById('btc-signet');

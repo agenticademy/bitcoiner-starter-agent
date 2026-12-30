@@ -16,7 +16,7 @@ export const riskFor = (kind, name) => (kind === 'bitcoin' || kind === 'lightnin
 const ALSO = {
   getmempoolinfo: 'minimum min fee rate accept mempool size waiting transactions', getnetworkinfo: 'relay fee version connections', estimatesmartfee: 'fee rate estimate confirm',
   getblockchaininfo: 'sync progress pruned height disk', getblockhash: 'block number height', getpeerinfo: 'peers connected', getrawtransaction: 'look up find transaction', getmempoolentry: 'transaction mempool waiting',
-  'tor-status': 'connected bootstrap private', 'relay-status': 'reachable port bandwidth fingerprint', 'new-circuits': 'identity path',
+  'tor-status': 'connected bootstrap private', 'new-circuits': 'identity path',
   scantxoutset: 'balance unspent coins address', gettxoutsetinfo: 'supply utxo unspent', gettxout: 'unspent coin spent', getinfo: 'sync alias pubkey version', listchannels: 'channels capacity', feereport: 'routing fees earned', walletbalance: 'coins balance', channelbalance: 'lightning balance',
 };
 export function searchMethods(kind, query = '') {
@@ -103,23 +103,14 @@ export async function callMethod(id, method, params = []) {
 // Tor answers on a control port that only its container reaches, to whoever can read its cookie. The cookie never leaves the container.
 const TOR_ASK = `c=$(od -An -tx1 -v /var/lib/tor/control_auth_cookie | tr -d ' \\n') && { printf 'AUTHENTICATE %s\\r\\n' "$c"; for q in "$@"; do printf '%s\\r\\n' "$q"; done; printf 'QUIT\\r\\n'; } | nc -w 5 127.0.0.1 9051`;
 /** The answers to some GETINFO questions: { question: text }. One that Tor has no answer for is left out. */
-export async function torInfo(id, asks) {
+export async function torInfo(id, asks = TOR_FACTS) {
   const r = await exec(id, ['sh', '-c', TOR_ASK, 'tor', ...asks.map((a) => `GETINFO ${a}`)], { timeout: 15000 });
   if (!/^250 OK/m.test(r.out)) throw new Error(cleanError(r.err || r.out).split('\n').pop() || 'Tor does not answer.');
   return Object.fromEntries([...r.out.matchAll(/^250-([^=\r\n]+)=(.*?)\r?$/gm)].map((m) => [m[1], m[2]]));
 }
-/** Without an address of its own, Tor says "reached" before it has tried anything. */
-export const torReached = (i) => !!i['address/v4'] && i['status/reachability-succeeded/or'] === '1';
-/** It used its share of the month. */
-export const torRests = (i) => !!i['accounting/hibernating'] && i['accounting/hibernating'] !== 'awake';
 const TOR_FACTS = ['version', 'status/bootstrap-phase', 'network-liveness', 'uptime', 'traffic/read', 'traffic/written'];
 async function torMethod(id, method) {
-  if (method === 'tor-status') return torInfo(id, TOR_FACTS);
-  if (method === 'relay-status') {
-    const i = await torInfo(id, ['fingerprint', 'address/v4', 'status/reachability-succeeded/or', 'accounting/hibernating', 'accounting/bytes', 'accounting/interval-end']);
-    if (!i.fingerprint) throw new Error('It runs in private mode, so it is not a relay.');
-    return { fingerprint: i.fingerprint, reachedFromInternet: torReached(i), resting: torRests(i), monthBytesReadWritten: i['accounting/bytes'], monthEnds: i['accounting/interval-end'] };
-  }
+  if (method === 'tor-status') return torInfo(id);
   if (method === 'new-circuits') { const r = await exec(id, ['sh', '-c', TOR_ASK, 'tor', 'SIGNAL NEWNYM'], { timeout: 15000 }); if ((r.out.match(/^250 OK/gm) || []).length < 2) throw new Error('Tor did not take it.'); return 'New connections take a new path from now on.'; }
   throw new Error(`Unknown method ${method}.`);
 }

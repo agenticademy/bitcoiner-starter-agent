@@ -170,7 +170,6 @@ const nodeLine = (n) => {
   if (n.peers !== undefined) facts.push(`${n.peers} peers`);
   // Without this, a model asked about the balance has answered 0.
   if (n.channels !== undefined) facts.push(`${n.channels} channels`, 'balance not listed here: read it with walletbalance and channelbalance');
-  if (n.relay) facts.push(n.relay.reached ? 'a relay that the internet reaches' : `a relay that the internet does not reach yet on port ${n.relay.port}`);
   if (n.diskBytes) facts.push(`${round(n.diskBytes / 1e9)} GB on disk`);
   return `${n.id}: ${n.state}, ${n.connected ? 'a node the user runs elsewhere and connected here, so you can only read it' : `${n.mode} mode, port ${n.port}`}${facts.length ? `, ${facts.join(', ')}` : ''}${n.note ? `. ${n.note}` : ''}`;
 };

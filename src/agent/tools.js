@@ -5,13 +5,12 @@
 // not the model, that makes this call. Nothing here can sign, spend, or reveal a key: those methods are
 // refused in src/rpc/risk.js and stay with the user. build_transaction makes an unsigned one to look at.
 import * as z from 'zod';
-import { KINDS, NODE_IDS, TUNING, isRelay, nodeById } from '../catalog.js';
+import { KINDS, NODE_IDS, TUNING, nodeById } from '../catalog.js';
 import { GOALS, brief, dockerGuide, plan, planText } from '../advisor.js';
 import { connectionOf } from '../connected.js';
 import { logs, openDocker } from '../docker.js';
 import { NodeError, updateSoftware, updates, changeNode, checkStart, deleteNodeData, explainFailure, forget, minePractice, modeOf, mustFind, restartNode, snapshot, startNode, stopNode } from '../nodes.js';
 import { buildTransaction, draftSay, draftText } from '../psbt.js';
-import { getNode } from '../config.js';
 import { findSecret, redact } from './secrets.js';
 import { OWN_TAB, OWN_TAB_AGENT } from '../site.js';
 import { RPC, callMethod, methodOf, readable, riskFor, searchMethods, terminalCommand } from '../rpc/index.js';
@@ -56,11 +55,6 @@ export function hintsFor(text) {
   return `${found.length ? `\nThe user asks about these methods. Explain them from the catalog, and run one only if they ask, on a node that is ok:\n${found.slice(0, 4).map((f) => f.slice(0, 700)).join('\n')}` : ''}${places > 1 ? '\nThe message has addresses to pay from and to. If the user wants a transaction with them, call build_transaction now. It works on every network, and the user signs the result in their own wallet.' : ''}${places && inBtc.length ? `\n${inBtc.join('. ')}.` : ''}${theirs ? '\nThe user has nodes that already run. To see those here, start nothing and call no tool: they press "Find my nodes".' : ''}`;
 }
 
-/** What a person should know before their home becomes a Tor relay. */
-const RELAYS = () => {
-  const set = (k) => getNode('tor')[k] ?? TUNING[k].standard;
-  return `It joins the public Tor network and passes on encrypted traffic of other people. It is never an exit. Your internet address goes on the public list of relays, and some sites, banks and streaming among them, may block every address on it. Anyone can also see there how long it has been up. It uses up to ${set('relay_mbit')} Mbit/s and ${set('relay_gb_month')} GB a month each way, and you can change both. For it to work and earn points, TCP port ${set('relay_port')} has to be open to the internet: forward it on your router to this computer.`;
-};
 const PRUNES = 'It deletes its old blocks to free space. To have them again it would need to download the whole chain again.';
 
 export const TOOLS = [
@@ -84,15 +78,15 @@ export const TOOLS = [
     about: 'Starts a node. If it needs a Bitcoin node of the same network, that one starts too. Downloads its software the first time.',
     input: z.object({
       node,
-      mode: z.string().optional().describe('Leave out unless the user asks for a mode. Bitcoin: full, pruned. Lightning: light, own-node. ord: runes, addresses, sats. Tor: private, relay.'),
+      mode: z.string().optional().describe('Leave out unless the user asks for a mode. Bitcoin: full, pruned. Lightning: light, own-node. ord: runes, addresses, sats.'),
     }),
     async needsYes({ node: id, mode }) {
       const c = await checkStart(id, mode);
       const news = c.newReal.length > 0;
-      if (!c.problems.length && !news && !c.prunes && !c.opens) return null;
-      return { ownTab: c.opens,
-        title: c.opens ? 'Run a Tor relay?' : `Start ${id}${c.list.length > 1 ? ` and ${c.list[0].node.id}` : ''}?`, danger: c.problems.length > 0 || c.prunes,
-        detail: [c.opens ? RELAYS() : `${c.node.modes[c.mode].label}: ${c.node.modes[c.mode].about}.`, c.prunes ? PRUNES : '', news ? `${c.newReal.map((x) => x.node.id).join(' and ')} ${c.newReal.length > 1 ? 'join' : 'joins'} the real Bitcoin network and will use about ${size(c.needGB)}.${c.newReal.some((x) => x.node.kind === 'bitcoin') ? ' The first sync takes from hours to days.' : ''}` : '', ...c.problems].filter(Boolean).join(' '),
+      if (!c.problems.length && !news && !c.prunes) return null;
+      return {
+        title: `Start ${id}${c.list.length > 1 ? ` and ${c.list[0].node.id}` : ''}?`, danger: c.problems.length > 0 || c.prunes,
+        detail: [`${c.node.modes[c.mode].label}: ${c.node.modes[c.mode].about}.`, c.prunes ? PRUNES : '', news ? `${c.newReal.map((x) => x.node.id).join(' and ')} ${c.newReal.length > 1 ? 'join' : 'joins'} the real Bitcoin network and will use about ${size(c.needGB)}.${c.newReal.some((x) => x.node.kind === 'bitcoin') ? ' The first sync takes from hours to days.' : ''}` : '', ...c.problems].filter(Boolean).join(' '),
       };
     },
     async run({ node: id, mode }) {
@@ -131,7 +125,6 @@ export const TOOLS = [
     async needsYes({ node: id, setting, value }) {
       const n = (await snapshot()).nodes.find((x) => x.id === id);
       if (setting === 'mode' && value === 'pruned' && n.hasData && modeOf(nodeById(id)) === 'full') return { title: `Prune ${id}?`, danger: true, detail: PRUNES };
-      if (id === 'tor' && setting === 'mode' && value === 'relay' && !isRelay(nodeById(id), getNode(id))) return { title: 'Run a Tor relay?', detail: RELAYS(), ownTab: true };
       return real(id) && (n.hasData || n.state !== 'off') ? { title: `Change ${setting} of ${id} to ${value}?`, detail: `${setting === 'prune_gb' ? 'Keeping fewer blocks deletes the older ones for good. ' : ''}${n.container === 'running' ? 'It restarts to use the new value.' : 'It uses the new value the next time it starts.'}` } : null;
     },
     async run({ node: id, setting, value }) {

@@ -1,12 +1,12 @@
 // The state of every node, and what can be done with them: start, stop, restart, change, delete.
 import { totalmem } from 'node:os';
-import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, CONTACT, TUNING, hasMode, modeSizeGB, nodeById } from './catalog.js';
+import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, TUNING, hasMode, modeSizeGB, nodeById } from './catalog.js';
 import { getNode, getVersion, setNode, setVersion } from './config.js';
 import { SOURCES, findLatest, newer } from './versions.js';
 import { containers, dockerState, exec, innerDisk, logs, removeData, stop, up, volumes } from './docker.js';
 import { jobs, startJob } from './jobs.js';
 import { connectionOf, placeOf } from './connected.js';
-import { bitcoinCli, lncli, page, relayInfo, torInfo, torReached, torRests } from './rpc/index.js';
+import { bitcoinCli, lncli, page, relayInfo, torInfo } from './rpc/index.js';
 import { gb, nextFreePort, nodeSpace, portFree, systemInfo } from './system.js';
 
 export const modeOf = (node) => (hasMode(node, getNode(node.id).mode) ? getNode(node.id).mode : node.defaultMode);
@@ -113,33 +113,19 @@ async function readRelay(node) {
     return { state: 'ok', name: i.name, about: i.description, nips: i.supported_nips, version: `${what} ${i.version || ''}`.trim(), limits: i.limitation };
   } catch (e) { if (connectionOf(node.id)) throw e; return { state: 'starting', note: 'The relay is starting.' }; }
 }
-const TOR_ASKS = ['version', 'status/bootstrap-phase', 'network-liveness', 'uptime', 'traffic/read', 'traffic/written'];
-const RELAY_ASKS = ['fingerprint', 'address/v4', 'status/reachability-succeeded/or', 'accounting/hibernating', 'accounting/bytes', 'accounting/interval-end'];
 async function readTor(node) {
-  const relay = modeOf(node) === 'relay';
-  let i;
-  try { i = await torInfo(node.id, relay ? [...TOR_ASKS, ...RELAY_ASKS] : TOR_ASKS); } catch { return { state: 'starting', note: 'Tor is starting.' }; }
-  return torState(i, relay, getNode(node.id).relay_port || TUNING.relay_port.standard);
+  try { return torState(await torInfo(node.id)); } catch { return { state: 'starting', note: 'Tor is starting.' }; }
 }
 /** What Tor's answers mean. */
-export function torState(i, relay, port) {
+export function torState(i) {
   const phase = i['status/bootstrap-phase'] || '', percent = Number(/PROGRESS=(\d+)/.exec(phase)?.[1] || 0), up = Number(i.uptime || 0);
   const base = { version: `Tor ${i.version || ''}`.trim(), uptime: up, readBytes: Number(i['traffic/read'] || 0), writtenBytes: Number(i['traffic/written'] || 0) };
   if (percent < 100) {
     const stuck = up > 180 && /WARNING=/.test(phase);
     return { ...base, state: stuck ? 'attention' : 'starting', note: stuck ? `It gets no further than ${percent}% of the way into the Tor network. Your connection may be down, or your network may block Tor.` : `Finding its way into the Tor network, ${percent}%.` };
   }
-  const joined = { ...base, connectedTor: true };
-  if (i['network-liveness'] === 'down') return { ...joined, state: 'attention', note: 'It lost the Tor network. Check your internet connection.' };
-  if (!relay) return { ...joined, state: 'ok' };
-  const [monthRead, monthWritten] = (i['accounting/bytes'] || '').split(' ').map(Number);
-  const reached = torReached(i), rests = torRests(i);
-  return {
-    ...joined, relay: { reached, rests, port, fingerprint: i.fingerprint, monthBytes: Math.max(monthRead || 0, monthWritten || 0), until: i['accounting/interval-end']?.slice(0, 10) },
-    state: reached && !rests ? 'ok' : 'attention',
-    note: rests ? `It used its share of the month, so it rests until ${i['accounting/interval-end']?.slice(0, 10) || 'the next one'}. The private connection may rest with it.`
-      : reached ? '' : `The internet does not reach it yet. On your router, forward TCP port ${port} to this computer. Tor looks again by itself, which can take 20 minutes.`,
-  };
+  const lost = i['network-liveness'] === 'down';
+  return { ...base, connectedTor: true, state: lost ? 'attention' : 'ok', ...(lost ? { note: 'It lost the Tor network. Check your internet connection.' } : {}) };
 }
 /** How much a node's data takes: measured inside its container, and remembered for when it is off. */
 const DATA_DIRS = { bitcoin: '/home/bitcoin/.bitcoin', lightning: '/root/.lnd', ord: '/data', nostr: '/app/strfry-db', tor: '/var/lib/tor' };
@@ -238,7 +224,7 @@ function tuningOf(node) {
   const saved = getNode(node.id), out = {};
   for (const [k, t] of Object.entries(TUNING)) {
     if (!t.kinds.includes(node.kind) || (t.mode && t.mode !== modeOf(node))) continue;
-    out[k] = saved[k] ?? (k === 'prune_gb' ? PRUNE_DEFAULT_GB[node.network] : t.standard ?? null);
+    out[k] = saved[k] ?? (k === 'prune_gb' ? PRUNE_DEFAULT_GB[node.network] : null);
   }
   return out;
 }
@@ -298,9 +284,7 @@ export async function checkStart(id, wantedMode) {
   if (snap.docker.memBytes && ramGB > (snap.docker.memBytes / 1e9) * 0.9) problems.push(`With the nodes already running it would want about ${ramGB.toFixed(1)} GB of memory, and Docker has ${gb(snap.docker.memBytes)} GB.`);
   return { node, mode, list, needGB: Math.round(needGB * 10) / 10, freeGB, leftGB, problems, firstTime: !seen(node).hasData,
     // Nodes that would join mainnet for the first time, and whether old blocks would be deleted.
-    newReal: list.filter((x) => x.node.network === 'mainnet' && !seen(x.node).hasData), prunes: mode !== modeOf(node) && mode === 'pruned' && seen(node).hasData,
-    // Becoming a relay opens a port to the internet, so it is asked every time it was not one before.
-    opens: mode === 'relay' && (getNode(id).mode !== 'relay' || !getNode(id).started) };
+    newReal: list.filter((x) => x.node.network === 'mainnet' && !seen(x.node).hasData), prunes: mode !== modeOf(node) && mode === 'pruned' && seen(node).hasData };
 }
 
 function checkModeChange(node, mode, snap) {
@@ -316,8 +300,7 @@ async function settlePorts(node) {
   const moved = [];
   const cons = await containers();
   if (cons[node.id]?.state === 'running') return moved;
-  const relayPort = getNode('tor').relay_port || TUNING.relay_port.standard;
-  const taken = new Set([relayPort, ...NODES.filter((n) => n.id !== node.id).flatMap((n) => [portOf(n), getNode(n.id).restPort || n.extraPorts?.REST])]);
+  const taken = new Set(NODES.filter((n) => n.id !== node.id).flatMap((n) => [portOf(n), getNode(n.id).restPort || n.extraPorts?.REST]));
   const settle = async (now, key, name) => {
     if (await portFree(now)) return;
     let p = now;
@@ -327,7 +310,6 @@ async function settlePorts(node) {
   };
   await settle(portOf(node), 'port', node.portUse);
   if (node.extraPorts) await settle(getNode(node.id).restPort || node.extraPorts.REST, 'restPort', 'REST');
-  if (node.kind === 'tor') await settle(relayPort, 'relay_port', 'the relay');
   return moved;
 }
 
@@ -410,12 +392,6 @@ export async function updateSoftware(kind) {
 export async function changeNode(id, setting, value) {
   const node = mustRun(id), snap = await snapshot(), seen = snap.nodes.find((n) => n.id === id);
   idle([id]);
-  const again = () => {
-    const restart = seen.container === 'running';
-    if (restart) startJob(id, 'restart', (line) => up([id], line).finally(forget));
-    forget();
-    return { changed: { [setting]: value }, restarting: restart };
-  };
   if (setting === 'mode') {
     if (!hasMode(node, value)) throw new NodeError(`${node.label} has no mode "${value}". Its modes are: ${Object.keys(node.modes).join(', ')}.`);
     if (value === modeOf(node)) return { unchanged: true, message: `${id} is already in that mode.` };
@@ -430,19 +406,15 @@ export async function changeNode(id, setting, value) {
     const t = Object.hasOwn(TUNING, setting) && TUNING[setting], v = Number(value);
     if (!t || !t.kinds.includes(node.kind)) throw new NodeError(`${id} has no setting "${setting}". It has: ${['mode', 'port', ...Object.keys(TUNING).filter((k) => TUNING[k].kinds.includes(node.kind))].join(', ')}.`);
     if (t.mode && modeOf(node) !== t.mode) throw new NodeError(`${setting} only applies in ${t.mode} mode.`);
-    if (t.text) {
-      const text = String(value).trim();
-      if (text && !CONTACT.test(text)) throw new NodeError(`${setting} is an email or web address, without spaces.`);
-      setNode(id, { [setting]: text || undefined });
-      return again();
-    }
-    if (setting === 'relay_port' && v !== getNode(id).relay_port && (NODES.some((n) => portOf(n) === v) || !(await portFree(v)))) throw new NodeError(`Port ${v} is taken.`);
     if (!Number.isInteger(v) || v < t.min || v > t.max) throw new NodeError(`${setting} is a whole number from ${t.min} to ${t.max}${t.unit ? ` ${t.unit}` : ''}.`);
     const half = Math.floor(totalmem() / 2e6);
     if (setting === 'dbcache' && v > half) throw new NodeError(`${v} MB is too much for this computer. The most is half its memory, ${half} MB.`);
     setNode(id, { [setting]: v });
   }
-  return again();
+  const restart = seen.container === 'running';
+  if (restart) startJob(id, 'restart', (line) => up([id], line).finally(forget));
+  forget();
+  return { changed: { [setting]: value }, restarting: restart };
 }
 
 /** Mines blocks on the practice network, to a throwaway wallet or to the practice LND. */

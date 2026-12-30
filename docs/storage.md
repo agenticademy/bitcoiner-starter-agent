@@ -13,7 +13,7 @@ Figures from December 2026. The dashboard uses the ones in the "We plan" column 
 | ord mainnet | runes, addresses, sats | 150, 180, 400 GB | **Our estimate.** Nobody publishes a current size. The newest measure we found is [68 GB in April 2024](https://github.com/yanowo/ORD-index.redb-Share), with runes and without every sat. |
 | ord testnet4, signet | runes, addresses, sats | 5, 8, 30 GB | **Our estimate.** No published size. |
 | Nostr relay | | 1 GB | **Our estimate.** It grows with what you store. |
-| Tor | private, relay | 0.1 and 0.2 GB | Tor asks for [less than 200 MB](https://community.torproject.org/relay/relays-requirements/) for a relay. The private figure is **our estimate**. |
+| Tor | | 0.1 GB | **Our estimate.** |
 | Regtest | | 0.1 GB | Measured: a few MB. |
 
 Bitcoin mainnet grows about 7 GB a month (83 GB in the last year, [blockchain.com](https://www.blockchain.com/explorer/charts/blocks-size)).

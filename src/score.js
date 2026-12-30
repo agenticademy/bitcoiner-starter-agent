@@ -16,15 +16,13 @@ const load = () => ({ book: emptyBook(), board: null, ...getScore() });
 // ---------------------------------------------------------------- what is up
 
 /** It started and answers. A node with no peers yet answers too; one that only opens its files does not. */
-const isUp = (n) => (n.kind === 'tor' ? n.state === 'ok' && !!n.relay?.reached : ['ok', 'syncing'].includes(n.state) || (n.state === 'attention' && [n.blocks, n.height, n.name].some((v) => v !== undefined)));
+const isUp = (n) => ['ok', 'syncing'].includes(n.state) || (n.state === 'attention' && [n.blocks, n.height, n.name].some((v) => v !== undefined));
 /**
  * When it started. Docker knows for its own nodes, also for the days the dashboard was closed. A node
  * the user connected may say how long it has been up (Bitcoin Core and ord do). LND and relays do not,
  * so their run counts from when the dashboard first saw them, while it sees them at least once a day.
  */
 function sinceOf(n, was, now) {
-  // A relay counts from when the internet first reached it, not from when it started.
-  if (n.kind === 'tor') return was && (n.startedAt <= was.seen || n.startedAt - was.seen <= HOUR) ? was.start : now;
   if (n.startedAt) return n.startedAt;
   if (n.uptime) return now - n.uptime * 1000;
   return was && now - was.seen <= UNWATCHED ? was.start : now;

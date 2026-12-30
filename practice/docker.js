@@ -80,10 +80,10 @@ function lightning(n, [method]) {
   return Object.hasOwn(answers, method) ? ok(answers[method]()) : no(NOT_HERE(method));
 }
 
-/** The control port of Tor. The practice one is always connected, and as a relay always reached. */
+/** The control port of Tor. The practice one is always connected. */
 function tor(asks) {
   const up = Math.round((Date.now() - services.tor.startedAt) / 1000), moved = up * 21_000;
-  const facts = { version: VERSIONS.tor.version, 'status/bootstrap-phase': `NOTICE BOOTSTRAP PROGRESS=${up < 4 ? 60 : 100}`, 'network-liveness': 'up', uptime: up, 'traffic/read': moved, 'traffic/written': moved, fingerprint: 'PRACTICE', 'address/v4': 'practice', 'status/reachability-succeeded/or': 1, 'accounting/enabled': 1, 'accounting/hibernating': 'awake', 'accounting/bytes': `${moved} ${moved}`, 'accounting/interval-end': 'the next month' };
+  const facts = { version: VERSIONS.tor.version, 'status/bootstrap-phase': `NOTICE BOOTSTRAP PROGRESS=${up < 4 ? 60 : 100}`, 'network-liveness': 'up', uptime: up, 'traffic/read': moved, 'traffic/written': moved };
   return ok(['250 OK', ...asks.flatMap((a) => (a.startsWith('GETINFO ') ? [`250-${a.slice(8)}=${facts[a.slice(8)]}`, '250 OK'] : a.startsWith('SIGNAL') ? ['250 OK'] : [])), '250 closing connection'].join('\r\n'));
 }
 

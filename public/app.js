@@ -14,7 +14,7 @@ import { framed, practice, server, setSites, tellReady } from './site.js';
 export let status = null;
 export let catalog = null;
 const STATE = { ok: 'Synced', syncing: 'Syncing', starting: 'Starting', stopping: 'Stopping', attention: 'Needs a look', error: 'Problem', wallet: 'Needs you', off: 'Off' };
-const stateText = (n) => (n.kind === 'tor' && n.state === 'ok' ? (n.relay ? 'Relaying' : 'Connected') : n.kind === 'nostr' && n.state === 'ok' ? 'Online' : n.network === 'regtest' && n.state === 'ok' ? 'Running' : STATE[n.state]);
+const stateText = (n) => (n.kind === 'tor' && n.state === 'ok' ? 'Connected' : n.kind === 'nostr' && n.state === 'ok' ? 'Online' : n.network === 'regtest' && n.state === 'ok' ? 'Running' : STATE[n.state]);
 const SIDES = { left: ['bitcoin', 'nostr', 'tor'], right: ['lightning', 'ord'] };
 const INFO = { bitcoin: 'Bitcoin', lightning: 'Lightning', ord: 'ord', nostr: 'Nostr', tor: 'Tor' };
 const lower = (t) => t[0].toLowerCase() + t.slice(1); // keeps names like Bitcoin as they are
@@ -46,9 +46,8 @@ const BODY = {
   ],
   nostr: (n) => n.name && [el('dl.facts', fact('Name', n.name), !n.connected && fact('Address', `ws://localhost:${n.port}`), fact('Supports NIPs', n.nips?.join(', ')), fact('Software', n.version))],
   tor: (n) => n.connectedTor && [
-    el('dl.facts', fact('Runs as', n.relay ? 'Relay, never an exit' : 'Private connection'), n.relay && fact('Reached from the internet', n.relay.reached ? 'Yes' : 'Not yet'), n.relay && fact('Port to forward', `TCP ${n.relay.port}`),
-      n.relay && fact('This month', `${bytes(n.relay.monthBytes)} of ${gb(n.settings.relay_gb_month)}`), fact('Received', bytes(n.readBytes)), fact('Sent', bytes(n.writtenBytes)), fact('Address', `socks5://localhost:${n.port}`), fact('Software', n.version)),
-    !(practice && n.relay) && el('p.note', n.relay ? 'It earns points while the internet reaches it.' : 'The leaderboard and the look for new versions go through it. Your other nodes and your browser do not.'),
+    el('dl.facts', fact('Received', bytes(n.readBytes)), fact('Sent', bytes(n.writtenBytes)), fact('Address', `socks5://localhost:${n.port}`), fact('Software', n.version)),
+    el('p.note', 'The leaderboard and the look for new versions go through it. Your other nodes and your browser do not.'),
   ],
 };
 
@@ -232,8 +231,7 @@ function options(n) {
   const field = (name, input, setting) => el('div.end', { style: 'justify-content:stretch;align-items:end;flex-wrap:nowrap' }, el('label.field', { style: 'flex:1' }, name, input), el('button', { onclick: (e) => change(setting, input.value, e.currentTarget) }, 'Save'));
   if (Object.keys(def.modes).length > 1) rows.push(field('Mode', el('select', Object.entries(def.modes).map(([id, m]) => el('option', { value: id, selected: id === n.mode }, `${m.label}, ${m.estimate ? 'about ' : ''}${gb(m.sizeGB)}`))), 'mode'));
   rows.push(field(`Port on this computer (${n.portUse})`, el('input', { type: 'number', value: n.port, min: 1024, max: 65535 }), 'port'));
-  const names = { dbcache: 'Cache', maxconnections: 'Most peers', prune_gb: 'Blocks to keep', relay_mbit: 'Relay speed', relay_gb_month: 'Relay data a month', relay_port: 'Relay port', relay_contact: 'Contact' };
-  for (const [k, t] of Object.entries(catalog.tuning)) if (k in (n.settings || {})) rows.push(field(`${names[k]}${t.unit ? `, in ${t.unit}` : ''}: ${t.about}`, el('input', t.text ? { type: 'text', value: n.settings[k] ?? '', placeholder: 'none', maxLength: t.max, spellcheck: false, autocapitalize: 'off' } : { type: 'number', value: n.settings[k] ?? '', placeholder: 'automatic', min: t.min, max: t.max }), k));
+  for (const [k, t] of Object.entries(catalog.tuning)) if (k in (n.settings || {})) rows.push(field(`${{ dbcache: 'Cache', maxconnections: 'Most peers', prune_gb: 'Blocks to keep' }[k]}${t.unit ? `, in ${t.unit}` : ''}: ${t.about}`, el('input', { type: 'number', value: n.settings[k] ?? '', placeholder: 'automatic', min: t.min, max: t.max }), k));
   openDialog(n.label, [
     el('div.actions', el('button', { onclick: () => showLog(n) }, 'Read its log'), el('button', { onclick: () => methods(n) }, 'Methods'),
       n.container === 'running' && el('button', { onclick: () => { closeDialog(); action('restart_node', { node: n.id }); } }, 'Restart'),

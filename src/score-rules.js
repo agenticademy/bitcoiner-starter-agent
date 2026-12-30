@@ -11,9 +11,9 @@ export const SYNC_POINTS = 10;
 export const GRACE = HOUR;
 const SAME = 5 * 60_000; // two readings of one start time can differ by a little
 
-/** Points a day. The Nostr relay has no network of its own and holds real notes, so it counts as mainnet. So does Tor, which is told about only while it is a relay that the internet reaches. */
+/** Points a day. The Nostr relay has no network of its own and holds real notes, so it counts as mainnet. */
 export function weightOf(id) {
-  if (id === 'nostr-relay' || id === 'tor') return 2;
+  if (id === 'nostr-relay') return 2;
   const network = /^(?:btc|lnd|ord)-(mainnet|signet|testnet4)$/.exec(id)?.[1];
   return network ? (network === 'mainnet' ? 2 : 1) : 0;
 }
