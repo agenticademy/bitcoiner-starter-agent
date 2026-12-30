@@ -16,11 +16,13 @@ import { connectFound, findNodes } from './finder.js';
 import { OtherError } from './other.js';
 import { listDrafts, onDraft } from './psbt.js';
 import { logs } from './docker.js';
+import { BoardError, board, join, leave, scoreView, tick, track } from './score.js';
 import { OWN_TAB, siteAllowed, sites } from './site.js';
 import { wallet, WalletError } from './lightning.js';
 import { harness, harnessGuide, mcpHandler } from './mcp.js';
 import { deleteLocal, localState, offers, onLocal, stopLocal } from './models/local.js';
 import { PROVIDERS, ModelError, activeModel, connectKey, connectLocal, disconnectModel, explain, listModels, rawError, restoreModel } from './models/providers.js';
+import { aboutUser, changeMemory, chatOf, forget as forgetMemory, keep, memoryView, rememberFrom } from './memory.js';
 import { NodeError, checkUpdates, forget, mustFind, snapshot } from './nodes.js';
 import { ROOT } from './paths.js';
 import { run } from './run.js';
@@ -54,6 +56,8 @@ const mcp = mcpHandler({ version: VERSION, onActivity: broadcast });
 
 // ---------------------------------------------------------------- what the page asks for
 
+const counted = (s) => { for (const a of track(s)) broadcast({ type: 'achievement', ...a }); };
+async function keepScore() { try { for (const a of await tick(await snapshot())) broadcast({ type: 'achievement', ...a }); } catch (e) { console.error('score:', e.message); } }
 const modelInfo = () => ({ active: activeModel()?.info || null, local: localState(), harness: { ...harness, connected: Date.now() - harness.lastSeen < 10 * 60000 && !!harness.name } });
 class Refused extends Error {}
 /** Asked from inside the site, and allowed only in the dashboard's own tab. */
@@ -74,6 +78,10 @@ const GET = {
   }),
   '/api/site': async () => ({ sites: SITES, allowed: siteAllowed() }),
   '/api/drafts': async () => ({ drafts: listDrafts() }),
+  '/api/memory': async () => memoryView(),
+  '/api/memory/chat': async (q) => ({ messages: chatOf(q.id)?.messages || [] }),
+  '/api/score': async () => { counted(await snapshot()); return scoreView(); },
+  '/api/board': async () => board(),
   '/api/activity': async () => ({ recent }),
 };
 
@@ -116,6 +124,11 @@ const POST = {
   '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(); return { ok: answer(id, !!yes) }; },
   // The user's yes to showing this dashboard on the site. The framed page can only take it back.
   '/api/site': async ({ allow }, framed) => { if (allow && framed) throw new OwnTab(); setSite(!!allow); broadcast({ type: 'site', allowed: !!allow }); return { allowed: !!allow }; },
+  '/api/memory': async ({ on, about }) => { if (about && findSecret(String(about))) throw new NodeError('That looks like a secret, so I did not save it.'); return changeMemory({ on, about }); },
+  '/api/memory/forget': async ({ id }) => { for (const c of id ? [{ id: String(id) }] : memoryView().chats) await graph.checkpointer.deleteThread(c.id); return forgetMemory(id && String(id)); },
+  '/api/board/refresh': async () => board({ refresh: true }),
+  '/api/board/join': async ({ name }) => { counted(await snapshot(0)); return join(name); },
+  '/api/board/leave': async () => { await leave(); return { ok: true }; },
   '/api/model/key': async (b) => ({ model: await connectKey(b) }),
   '/api/model/list': async ({ provider, baseURL, apiKey }) => {
     if (!PROVIDERS[provider]) throw new ModelError('Unknown provider.');
@@ -139,7 +152,10 @@ async function chat(req, res, body, framed) {
   turns.set(id, ctl);
   openSse(res);
   res.on('close', () => ctl.abort());
-  try { await runTurn(graph, id, { text, decisions: body.decisions, framed }, (e) => sse(res, e), ctl.signal); }
+  const past = chatOf(id)?.messages || [];
+  if (text) { keep(id, 'me', text); if (rememberFrom(text)) sse(res, { type: 'remembered' }); }
+  const say = (e) => { if (e.type === 'answer') keep(id, 'it', e.text); sse(res, e); };
+  try { await runTurn(graph, id, { text, decisions: body.decisions, about: aboutUser(), past, framed }, say, ctl.signal); }
   catch (e) { if (!ctl.signal.aborted) { console.error('chat:', rawError(e)); sse(res, { type: 'error', text: explain(e) }); } }
   finally { if (turns.get(id) === ctl) turns.delete(id); res.end(); }
 }
@@ -219,7 +235,7 @@ const server = createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (res.headersSent) return res.end();
     if (e instanceof OwnTab) return json(res, 409, { error: e.message, ownTab: true });
-    const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError;
+    const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError || e instanceof BoardError;
     if (!known && !(e instanceof Refused)) console.error(`${req.method} ${req.url.split('?')[0]}:`, e);
     return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.' });
   });
@@ -231,6 +247,7 @@ server.on('error', (e) => {
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Bitcoiner Starter Agent is ready:  http://localhost:${PORT}\n  Keep this window open. Press Ctrl+C to close the dashboard; your nodes keep running.\n`);
   restoreModel();
+  keepScore(); setInterval(keepScore, 5 * 60_000).unref();
   if (process.env.BITCOINER_CHECK_UPDATES !== '0') { checkUpdates(); setInterval(checkUpdates, 24 * 3600_000).unref(); }
   if (process.argv.includes('--open')) {
     const url = `http://localhost:${PORT}`;

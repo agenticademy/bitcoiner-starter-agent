@@ -91,6 +91,22 @@ These locks do not depend on the model behaving well:
 
 It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Open a card, then press **⋯** and **Methods** to browse them.
 
+## Memory
+
+Off until you turn it on with **Add memory**. Then the agent knows what you write about yourself, and your conversations are still there after a restart. It is kept in `data/memory.json`: your words and the agent's answers, not what the nodes said in between. You can delete one conversation or everything. What you write about yourself informs its answers and never counts as a yes to an action.
+
+## Achievements and the leaderboard
+
+The dashboard rewards keeping nodes up, counted on your computer:
+
+- A node earns its points when it starts and after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on signet or testnet4. Regtest earns none.
+- A Bitcoin node that checks its whole chain, full or pruned, earns 10 more, once per network.
+- A restart of up to an hour keeps the days, so updating costs nothing. A start pays at most once a day per node.
+
+It keeps totals and each node's current run in `data/score.json`, not a history. The days come from Docker, so they count also while the dashboard is closed. A node you connected tells its own age if it can (Bitcoin Core and ord). LND and relays cannot, so open the dashboard at least once a day to keep their run.
+
+**The leaderboard is optional.** If you pick a name and join, the dashboard tells agenticademy.org which of your nodes are up and for how long, twice a day and when you refresh, signed with a key made for this alone. Everyone sees the name, points, longest run and number of achievements. The site counts by its own clock from the day you join. As this code is open, it is a friendly table and not proof.
+
 ## Real money
 
 - `lnd-mainnet` starts with no wallet. The page gives you the command to create it in your terminal. **Write down its 24 words on paper.** Nobody can recover them for you, and no one should ever ask you for them.
@@ -108,7 +124,9 @@ It knows every method of Bitcoin Core and LND, taken from the programs themselve
 - With an API key or a coding tool, your questions and the state of your nodes go to that provider. With a free model, nothing leaves your computer.
 - Press the space bar to talk. Your browser turns speech into text and reads the answers aloud, and some browsers send the sound to their own service for that. If you add an ElevenLabs key, the answers go to ElevenLabs to be read, and the key stays in that tab until you close it.
 - Bitcoin mainnet and test nodes connect to other nodes over the internet, so those nodes see your IP address.
-- Your choices, keys and models live in `data/`, which git ignores.
+- With memory on, what you wrote about yourself goes to your model with each message, so with an API key it goes to that provider.
+- Nothing goes to the leaderboard unless you join it. Then agenticademy.org gets a name, which nodes are up and for how long. Never addresses, amounts or messages. **Leave** deletes your entry from the table; older copies of the file stay in a private history.
+- Your choices, keys, memory and models live in `data/`, which git ignores.
 
 ## Without the dashboard
 

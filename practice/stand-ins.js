@@ -10,6 +10,9 @@ export const setNode = (id, patch) => { nodes[id] = { ...getNode(id), ...patch }
 export const getVersion = (kind) => VERSIONS[kind];
 export const setVersion = () => {};
 export const getSite = () => ({ allowed: false });
+let memory = {}; // for a browser that keeps nothing
+export const getMemory = () => { try { return JSON.parse(localStorage.getItem('bitcoiner-memory')) || {}; } catch { return memory; } };
+export const setMemory = (value) => { memory = value; try { localStorage.setItem('bitcoiner-memory', JSON.stringify(value)); } catch { /* full, or refused */ } };
 for (const id of ['btc-regtest', 'lnd-regtest', 'nostr-relay', 'btc-signet']) setNode(id, { started: true });
 
 // src/connected.js: nothing to connect to from a web page

@@ -3,6 +3,8 @@ import { $, ago, alertBox, api, busy, bytes, closeDialog, command, copyButton, e
 import { initAgent, setAgentStatus, showApprovals, showDraft, showExternal, talkingAbout } from './agent.js';
 import { openModel, updateModel } from './model.js';
 import { walletButtons } from './wallet.js';
+import { initMemory } from './memory.js';
+import { drawScore, newAchievement } from './score.js';
 import { startCharacter } from './character.js';
 import { dress, press } from './focus.js';
 import { framed, practice, server, setSites, tellReady } from './site.js';
@@ -351,7 +353,7 @@ export async function refresh() {
     status = await api('/api/status');
     $('#offline').hidden = true;
     drawTop(); drawRing(); drawNext(); drawSide('left'); drawSide('right');
-    updateModel(status.model); setAgentStatus(status); showApprovals(status.approvals); tellReady(status);
+    updateModel(status.model); setAgentStatus(status); showApprovals(status.approvals); tellReady(status); drawScore();
   } catch (e) { console.error(e); $('#offline').hidden = !/not answering/.test(e.message); }
   const moving = status?.nodes.some((n) => ['starting', 'stopping'].includes(n.state)) || status?.docker.state !== 'running';
   if (!document.hidden) timer = setTimeout(refresh, moving ? 3000 : 8000);
@@ -367,6 +369,7 @@ setSites(site.sites);
 startCharacter();
 showSite(site.allowed);
 initAgent({ action, planDialog, openModel });
+await initMemory();
 await refresh();
 if (!practice) for (const d of (await api('/api/drafts')).drafts) if (Date.now() - d.at < 3600_000) showDraft(d); // after a reload
 
@@ -376,6 +379,7 @@ events.onmessage = (m) => {
   if (e.type === 'approvals') showApprovals(e.list);
   else if (e.type === 'local') updateModel({ local: e.state });
   else if (e.type === 'model') refresh();
+  else if (e.type === 'achievement') newAchievement(e);
   else if (e.type === 'draft') showDraft(e.draft);
   else if (e.type === 'site') framed ? location.reload() : showSite(e.allowed);
   else if (e.type === 'tool' || e.type === 'connected') { showExternal(e); if (e.status !== 'running') refresh(); }

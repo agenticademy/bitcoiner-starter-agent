@@ -12,6 +12,17 @@ let held = 0, draft = null; // until when the words under the agent stay, and wh
 let thread = crypto.randomUUID();
 try { thread = (sessionStorage.thread ||= thread); } catch { /* a browser may refuse storage inside another site */ }
 
+/** Shows a kept conversation and goes on with it, or starts an empty one. */
+export function openThread(id = crypto.randomUUID(), messages = []) {
+  sending?.abort(); hush();
+  thread = id; try { sessionStorage.thread = id; } catch { /* then until the page reloads */ }
+  $('#asks').querySelectorAll('.own').forEach((n) => n.remove());
+  log.replaceChildren(); center.classList.toggle('talking', messages.length > 0);
+  for (const m of messages) add(m.who === 'me' ? el('div.msg.me', m.text) : el('div.msg.it', ...markdown(m.text)));
+  if (status) setAgentStatus(status);
+}
+export const threadNow = () => thread;
+
 export function initAgent(d) {
   deps = d;
   if (practice) text.placeholder = 'Ask the practice agent';
@@ -96,6 +107,7 @@ async function turn(body, mine) {
     approval: (e) => { paused = true; askHere(e.asks); answer(`I need your yes first: ${e.asks.map((a) => a.title).join('. ')}`, aloud); },
     answer: (e) => { react('done'); bubble ||= add(el('div.msg.it')); bubble.replaceChildren(...markdown(e.text)); atEnd(); answer(e.text, aloud); },
     error: (e) => { react('error'); add(el('div.msg.bad', e.text)); },
+    remembered: () => { add(el('p.muted.small', 'Saved to memory.')); },
     secret: (e) => { react('no'); mine?.replaceChildren('[A secret, removed]'); add(el('div.msg.bad', e.text)); },
   };
   try {

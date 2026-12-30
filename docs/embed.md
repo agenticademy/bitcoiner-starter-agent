@@ -78,12 +78,22 @@ An ElevenLabs voice is an option, on the visitor's own account. With a key, it g
 
 They could also sign in there without a key. For that the site serves `/elevenlabs-client.json`, an [OAuth client metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) whose `client_id` is its own public address and whose `redirect_uris` has the address of `voice.html` in this folder. ElevenLabs lists this sign-in in its [server metadata](https://api.elevenlabs.io/.well-known/oauth-authorization-server), but does not document it for speech, so the button shows only at the page's address with `#elevenlabs` until a real sign-in has worked (`SIGN_IN_TRIED` in `public/voice.js`).
 
+## Achievements and the leaderboard
+
+Made-up nodes earn nothing, so the practice version only shows what there is to earn, and the real leaderboard. The site serves it at `/api/node-scores`:
+
+- `GET` gives `{ total, players: [{ rank, name, points, best, badges }] }`.
+- `POST` takes one message from a dashboard's own server, `{ v: 1, id, at, do, name, up: [{ id, for }], synced }`, where `do` is `join`, `in` or `leave`, `id` is an Ed25519 public key (base64url), and `for` is seconds. The header `X-Signature` signs the body. It answers `{ board, you }`, or `{ error }` with one of the codes in `src/score.js`.
+
+The site counts the points itself with a copy of `src/score-rules.js`. `BITCOINER_BOARD` points a dashboard to another address, to develop that side.
+
 ## How the practice version works
 
 It is the same page and the same agent, in one bundle for the browser: `public/`, the LangGraph.js graph, its tools, its approvals and its lists of what is allowed. Only what Node.js and Docker would give is replaced, by the made-up nodes in `practice/`.
 
 - **Nothing real goes in.** It refuses mainnet, real addresses, invoices and seed words. It cannot connect a node.
 - **No model at first.** `practice/phrases.js` understands a few set requests, in English and Spanish, and calls the real tools through the real graph. It is not a language model, and says so.
+- **Memory stays in the browser.** The same button as in the real dashboard, kept in `localStorage`, off until they turn it on.
 - **A model, if they ask.** The same three ways as in the real dashboard:
   - A free one: Qwen3.5 4B, 2.7 GB, runs on their graphics card with [wllama](https://github.com/ngxson/wllama). The page says the size before it downloads. No key, no server and no cost.
   - Their API key: Anthropic, OpenAI, OpenRouter or Google Gemini. It goes from their browser straight to the provider, and `sessionStorage` keeps it until they close the tab. The scripts of the site's own origin could read it there, so serve no others.
