@@ -234,7 +234,7 @@ const FOUND = { free: 'Ready to connect', connected: 'Already connected', other:
 
 /** One action for every node the user already runs, here or on one other computer. */
 function findDialog() {
-  const spot = el('div'), host = el('input', { type: 'text', spellcheck: false, autocomplete: 'off', autocapitalize: 'off', placeholder: 'you@mac-mini.local' });
+  const spot = el('div'), known = el('div'), host = el('input', { type: 'text', spellcheck: false, autocomplete: 'off', autocapitalize: 'off', placeholder: 'you@mac-mini.local' });
   const look = (there) => (e) => busy(e.currentTarget, 'Looking', async () => {
     if (there && !host.value.trim()) throw new Error('Write the user name and the computer, as you do after ssh.');
     showFound(spot, await api('/api/find', { host: there ? host.value.trim() : '' }), there ? 'there' : 'on this computer');
@@ -245,18 +245,27 @@ function findDialog() {
     el('p', `I look for Bitcoin Core, LND, ord and Nostr relays that already run, and connect them in one go. ${LOOKS}`),
     el('div.end', { style: 'justify-content:flex-start' }, el('button.primary', { onclick: look(false) }, 'Look on this computer')),
     el('div.row', el('label.field', 'On another computer that you reach with ssh', host), there),
-    el('p.muted.small', 'I use the SSH key you already have, never a password, and I only read there: which nodes run, their settings, and the credentials made for reading. Keep that computer on, and its nodes stay on your cards.'),
+    el('p.muted.small', 'I use the SSH key you already have, never a password, and I only read there: which nodes run, their settings, and the credentials made for reading. Keep that computer on, and its nodes stay on your cards, also after a restart.'), known,
     spot, el('div.end', el('button.quiet', { onclick: () => connectOwn() }, 'Fill one in by hand'))]);
+  showComputers(host, known).catch(() => {});
+}
+/** The computers where it looks for new nodes by itself, and the way to stop that. */
+async function showComputers(host, list) {
+  const { computers } = await api('/api/computers'), on = Object.keys(computers).filter((h) => computers[h].look);
+  if (!host.value && Object.keys(computers).length) host.value = Object.keys(computers).at(-1);
+  list.replaceChildren(...on.map((h) => el('div.row', { style: 'align-items:center;justify-content:space-between' }, el('span.muted.small', `When a new node runs on ${h}, I connect it by myself.`),
+    el('button.quiet', { onclick: (e) => busy(e.currentTarget, 'Stopping', async () => { await api('/api/find/again', { host: h, look: false }); await showComputers(host, list); }, list) }, 'Stop'))));
 }
 function showFound(spot, r, where) {
-  const count = (state) => r.nodes.filter((n) => n.state === state).length, others = count('other'), swap = el('input', { type: 'checkbox', onchange: () => draw() });
-  const go = el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Connecting', async () => { await api('/api/find/connect', { id: r.id, replace: swap.checked }); closeDialog(); refresh(); }, error) }), error = el('div');
+  const count = (state) => r.nodes.filter((n) => n.state === state).length, others = count('other'), look = el('input', { type: 'checkbox', checked: true }), swap = el('input', { type: 'checkbox', onchange: () => draw() });
+  const go = el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Connecting', async () => { await api('/api/find/connect', { id: r.id, replace: swap.checked, ...(r.host ? { host: r.host, look: look.checked } : {}) }); closeDialog(); refresh(); }, error) }), error = el('div');
   const draw = () => { const n = count('free') + (swap.checked ? others : 0); go.textContent = n === 1 ? 'Connect it' : `Connect all ${n}`; go.hidden = !n; };
   draw();
   spot.replaceChildren(el('div', { style: 'display:grid;gap:12px', role: 'status' },
     el('div.row', { style: 'justify-content:space-between;align-items:center' }, el('b', r.nodes.length ? `I found ${r.nodes.length === 1 ? 'one' : r.nodes.length} ${where}` : `I found no running node ${where}`), go), error,
     r.nodes.length ? el('ul.found', r.nodes.map((n) => el('li', el('span', el('b', n.label), el('span.muted', ` ${n.place}`)), el(`span.${n.state === 'free' ? 'ready' : 'off'}`, FOUND[n.state])))) : '',
     r.missed.length ? el('div', el('p.muted.small', 'I also saw these, but could not use them:'), el('ul.small', r.missed.map((m) => el('li', `${m.what}: ${m.why}`)))) : '',
+    r.host && !go.hidden ? el('label.check', look, el('span', 'Next time, connect new nodes there by yourself')) : '',
     others ? el('label.check', swap, el('span', others === 1 ? 'Use this one on that card instead' : `Use these on those ${others} cards instead`)) : ''));
 }
 

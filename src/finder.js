@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { NODES, nodeById } from './catalog.js';
-import { getSecret } from './config.js';
+import { getComputers, getSecret, setComputer } from './config.js';
 import { ConnectError, canSpend, certOf, connectionOf, cookiePlaces, file, keep, macaroonPlace, placeOf, whoIs, withPort } from './connected.js';
 import { OtherError, PATHS, closeTunnels, hostName, readFiles, runOn } from './other.js';
 
@@ -175,17 +175,22 @@ async function search(host) {
 let last = null; // { id, at, found }: with the secrets, which never leave this process
 const answers = (node) => whoIs(node.kind, connectionOf(node.id), getSecret(`node ${node.id}`) ?? null).then(() => true, () => false);
 
-/** Finds nodes and says which can be connected. inDocker: ids that run in this dashboard. */
-export async function findNodes(where, inDocker = []) {
-  const host = where ? hostName(where) : null, r = await search(host), taken = new Set();
-  forgetFound();
-  const list = await Promise.all(r.found.sort((a, b) => NODES.findIndex((n) => n.id === a.node) - NODES.findIndex((n) => n.id === b.node)).map(async (f) => {
+async function sorted(found, host, inDocker) {
+  const taken = new Set();
+  const list = await Promise.all(found.sort((a, b) => NODES.findIndex((n) => n.id === a.node) - NODES.findIndex((n) => n.id === b.node)).map(async (f) => {
     const node = nodeById(f.node), now = connectionOf(f.node);
     const same = now && now.url === f.c.url && (now.ssh || null) === host;
     f.state = inDocker.includes(f.node) ? 'busy' : same ? 'connected' : now && (await answers(node)) ? 'other' : 'free';
     return { node: f.node, label: node.label, place: placeOf(f.c), state: f.state, f };
   }));
   for (const l of list) if (l.state === 'free') { if (taken.has(l.node)) l.f.state = l.state = 'twice'; taken.add(l.node); }
+  return list;
+}
+/** Finds nodes and says which can be connected. inDocker: ids that run in this dashboard. */
+export async function findNodes(where, inDocker = []) {
+  const host = where ? hostName(where) : null, r = await search(host);
+  forgetFound();
+  const list = await sorted(r.found, host, inDocker);
   last = { id: randomUUID(), at: Date.now(), found: r.found };
   return { id: last.id, host, nodes: list.map(({ f, ...l }) => l), missed: r.missed.map((m) => ({ what: m.what, why: String(m.why).slice(0, 240) })) };
 }
@@ -195,6 +200,7 @@ export function connectFound(id, replace = false) {
   const now = last.found.filter((f) => f.state === 'free' || (replace && f.state === 'other'));
   for (const f of now) keep(nodeById(f.node), f.c, f.secret ?? null);
   const kept = now.map((f) => f.node);
+  for (const id of kept) wanted(id, true);
   forgetFound(new Set(now));
   return kept;
 }
@@ -202,4 +208,38 @@ export function connectFound(id, replace = false) {
 function forgetFound(kept = new Set()) {
   for (const f of last?.found || []) if (!kept.has(f) && f.c.ssh && f.state !== 'connected') closeTunnels(f.c.ssh, withPort(new URL(f.c.url)));
   last = null;
+}
+
+// ---------------------------------------------------------------- the ones that appear later
+
+// What is connected stays connected: its address is kept in data/config.json and the way to it opens
+// again by itself. This is for a node that starts later on another computer the user already chose.
+const LOOK_EVERY = 30 * 60000;
+let looked = 0, looking = null;
+/** Connects the new nodes on the computers the user said yes to. Never one they took off, or one whose card is in use. */
+export function connectNew(inDocker, { now = Date.now() } = {}) {
+  if (looking) return looking;
+  if (now - looked < LOOK_EVERY || (last && now - last.at < 10 * 60000)) return Promise.resolve([]); // their own search goes first
+  looked = now;
+  looking = (async () => {
+    const added = [];
+    for (const [host, { not = [] }] of Object.entries(getComputers()).filter(([, c]) => c.look)) {
+      try {
+        const { found } = await search(host), busy = await inDocker();
+        for (const { f } of await sorted(found, host, busy)) {
+          if (f.state === 'free' && !connectionOf(f.node) && !not.includes(f.node)) { keep(nodeById(f.node), f.c, f.secret ?? null); added.push(f.node); }
+          else if (f.state !== 'connected') closeTunnels(host, withPort(new URL(f.c.url)));
+        }
+      } catch { /* it is off, or does not let us in: the next look tells */ }
+    }
+    return added;
+  })().finally(() => { looking = null; });
+  return looking;
+}
+/** The user's choice for a computer, made where they connect its nodes. */
+export function lookAgain(host, look) { setComputer(hostName(host), { ...getComputers()[hostName(host)], look: !!look }); }
+/** They took this node off its card, so it does not come back by itself; or they connected it again. */
+export function wanted(id, yes, host = connectionOf(id)?.ssh) {
+  const c = host && getComputers()[host];
+  if (c) setComputer(host, { ...c, not: [...(c.not || []).filter((x) => x !== id), ...(yes ? [] : [id])] });
 }
