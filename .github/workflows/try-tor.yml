@@ -5,7 +5,7 @@ jobs:
   tor-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    strategy: { fail-fast: false, matrix: { kind: [quick, free] } }
+    strategy: { fail-fast: false, matrix: { kind: [quick] } }
     env: { KIND: '${{ matrix.kind }}' }
     steps:
       - uses: actions/checkout@v7

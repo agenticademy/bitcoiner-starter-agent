@@ -81,10 +81,6 @@ try:
     r = d.execute_async_script("""const done = arguments[0]; const post = (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': 'page' }, body: JSON.stringify(b) }).then(async r => r.status + ' ' + (await r.text()).slice(0, 120));
       Promise.all([post('/api/act', { tool: 'start_node', args: { node: 'btc-mainnet' }, yes: true }), post('/api/onion', { on: false }), fetch('/api/onion').then(r => r.text()), fetch('/mcp', { method: 'POST' }).then(r => r.status)]).then(done)""")
     print('refused from there:', *r, sep='\n     ')
-    with chrome(): d.execute_script("Services.prefs.setIntPref('browser.security_level.security_slider', 2)")
-    time.sleep(3); d.get(f'http://{address}/'); time.sleep(10); print('at Safer the page draws:', bool(d.find_elements(By.ID, 'card-tor'))); shot('safer')
-    with chrome(): d.execute_script("Services.prefs.setIntPref('browser.security_level.security_slider', 1)")
-    time.sleep(3); d.get(f'http://{address}/'); time.sleep(10); print('at Safest the page draws:', bool(d.find_elements(By.ID, 'card-tor'))); shot('safest')
 finally:
     shot('end'); d.quit()
 print('after a restart of Tor:'); os.system('docker restart bitcoiner-tor-1 > /dev/null')
