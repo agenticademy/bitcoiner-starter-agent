@@ -1,5 +1,5 @@
 {
- "version": "LND 0.22.0-beta",
+ "version": "LND 0.21.8-beta",
  "methods": [
   {
    "name": "getinfo",
@@ -123,7 +123,7 @@
   {
    "name": "updatechanpolicy",
    "group": "Channels",
-   "usage": "updatechanpolicy [command options] [base_fee_msat fee_rate time_lock_delta] [channel_point]",
+   "usage": "updatechanpolicy [command options] base_fee_msat fee_rate time_lock_delta [--max_htlc_msat=N] [channel_point]",
    "about": "Update the channel policy for all channels, or a single channel.",
    "risk": "user"
   },
@@ -356,41 +356,6 @@
    "group": "Neutrino",
    "usage": "neutrino command [command options] [arguments...]",
    "about": "Interact with a running neutrino instance.",
-   "risk": "user"
-  },
-  {
-   "name": "createoffer",
-   "group": "Offers",
-   "usage": "createoffer [command options] [arguments...]",
-   "about": "Create a new BOLT 12 offer.",
-   "risk": "user"
-  },
-  {
-   "name": "decodeoffer",
-   "group": "Offers",
-   "usage": "decodeoffer [command options] offer_string",
-   "about": "Decode a BOLT 12 offer string.",
-   "risk": "user"
-  },
-  {
-   "name": "listoffers",
-   "group": "Offers",
-   "usage": "listoffers [command options] [arguments...]",
-   "about": "List the BOLT 12 offers of this node.",
-   "risk": "user"
-  },
-  {
-   "name": "disableoffer",
-   "group": "Offers",
-   "usage": "disableoffer [command options] offer_hash",
-   "about": "Disable a BOLT 12 offer of this node.",
-   "risk": "user"
-  },
-  {
-   "name": "enableoffer",
-   "group": "Offers",
-   "usage": "enableoffer [command options] offer_hash",
-   "about": "Enable a BOLT 12 offer of this node.",
    "risk": "user"
   },
   {
