@@ -1,4 +1,4 @@
-// The practice version: the real agent and tools, in a bundle for the browser, on made-up nodes.
+// The website's version: the real page and agent, in a bundle for the browser, with every node off.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import os from 'node:os';
@@ -11,7 +11,7 @@ const { HERE, options } = await import('../practice/bundle.js');
 
 const out = mkdtempSync(path.join(os.tmpdir(), 'practice-'));
 await build({ ...options, entryPoints: { backend: path.join(HERE, 'backend.js') }, outdir: out, outExtension: { '.js': '.mjs' } });
-const { MAINNET, events, fetchHere } = await import(pathToFileURL(path.join(out, 'backend.mjs')).href);
+const { ELSEWHERE, events, fetchHere } = await import(pathToFileURL(path.join(out, 'backend.mjs')).href);
 events();
 const get = async (p) => (await fetchHere(p)).json();
 const post = async (p, body) => { const r = await fetchHere(p, { method: 'POST', body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
@@ -25,48 +25,23 @@ async function say(text, t = `t${++thread}`, extra = {}) {
 test('nothing in the bundle asks for Node.js', () => {
   for (const f of readdirSync(out, { recursive: true }).filter((x) => x.endsWith('.mjs'))) assert.doesNotMatch(readFileSync(path.join(out, f), 'utf8'), /^import .*from "node:/m, f);
 });
-test('the page learns which node each step and each question is about, to open its card', async () => {
-  const height = await say('Which block is signet at?');
-  assert.deepEqual(height.tools, ['call_method'], 'the example the page suggests works');
-  assert.equal(height.list.find((e) => e.type === 'tool').args.node, 'btc-signet');
-  const wipe = await say('Delete the bitcoin regtest data');
-  assert.equal(wipe.list.find((e) => e.type === 'approval').asks[0].node, 'btc-regtest');
-});
-test('it shows every node, and says it is made up', async () => {
+test('every node starts off: nothing is simulated', async () => {
   const s = await get('/api/status');
   assert.equal(s.nodes.length, 14);
-  assert.match(`${s.system.system} ${s.system.chip}`, /practice.*not/i);
-  assert.equal(s.nodes.find((n) => n.id === 'btc-regtest').state, 'ok');
-  assert.equal(s.nodes.find((n) => n.id === 'btc-signet').state, 'syncing');
+  assert.ok(s.nodes.every((n) => n.state === 'off' && !n.hasData));
 });
-test('mainnet stays out, from a button and from the agent', async () => {
-  const r = await post('/api/act', { tool: 'start_node', args: { node: 'lnd-mainnet' } });
-  assert.equal(r.error, MAINNET); assert.equal(r.install, true);
-  assert.equal((await say('start the bitcoin mainnet node')).answer, MAINNET);
+test('starting a node, from a button or from the agent, leads to the real setup', async () => {
+  for (const tool of ['start_node', 'mine_practice_blocks']) { const r = await post('/api/act', { tool, args: { node: 'btc-regtest' } }); assert.equal(r.error, ELSEWHERE); assert.equal(r.install, true); }
+  assert.equal((await post('/api/call', { node: 'btc-signet', method: 'getblockcount' })).error, ELSEWHERE);
+  for (const words of ['Set up my first node', 'start the bitcoin signet node', 'mine 10 blocks', 'inicia un nodo']) { const r = await say(words); assert.match(r.answer, /your own computer/, words); assert.deepEqual(r.tools, []); }
 });
-test('the agent uses the real tools', async () => {
-  const before = (await get('/api/status')).nodes.find((n) => n.id === 'btc-regtest').blocks;
-  const r = await say('mine 10 blocks');
-  assert.deepEqual(r.tools, ['mine_practice_blocks']);
-  assert.match(r.answer, new RegExp(`block ${before + 10}`));
-});
-test('it asks before deleting, and a no is a no', async () => {
-  const r = await say('delete the data of the nostr relay'), ask = r.list.find((e) => e.type === 'approval').asks[0];
-  assert.match(ask.title, /Delete all data of nostr-relay/);
-  const after = await say('', r.thread, { decisions: { [ask.id]: 'no' } });
-  assert.match(after.answer, /left it as it is/);
-  assert.equal((await get('/api/status')).nodes.find((n) => n.id === 'nostr-relay').hasData, true);
-});
-test('it never spends, and stops seed words', async () => {
+test('it says what each node needs, and never spends or takes seed words', async () => {
+  assert.match((await say('What do I need?')).answer, /signet\*\*: about \d+ GB/);
+  assert.match((await say('Explain the test networks')).answer, /Regtest/);
   assert.match((await say('send 100 sats to bob')).answer, /never send/);
+  assert.match((await say('Do you ever touch my keys?')).answer, /never ask/);
   const r = await say(`my words are ${'abandon '.repeat(11)}about`);
   assert.equal(r.list.length, 1); assert.equal(r.list[0].type, 'secret');
-});
-test('the wallet refuses anything that looks real', async () => {
-  for (const to of ['lnbc1000n1pexample', 'bc1qexample', 'someone@example.com', '1BoatSLRHtKNngkdXEeobR76b53LETtpyT']) assert.match((await post('/api/wallet/lnd-regtest/send/preview', { to, amount: 10 })).error, /practice version/, to);
-  const p = await post('/api/wallet/lnd-regtest/send/preview', { to: 'practice-coffee-shop', amount: 10 });
-  assert.equal((await post('/api/wallet/lnd-regtest/send/confirm', { token: p.token })).ok, true);
-  assert.match((await post('/api/wallet/lnd-regtest/send/confirm', { token: p.token })).error, /already used/);
 });
 test('an unknown request says what it knows', async () => { assert.match((await say('sing me a song')).answer, /did not understand/); });
 test('the page starts with an empty ring, and the character loads first', async () => {
@@ -83,6 +58,7 @@ test('all three ways to add a model are there, and an API key works from the pag
   const page = readFileSync(new URL('../public/model.js', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /!practice && el\('div\.tabs'/);
   assert.match(page, /if \(!agree\.checked && \(key\.value \|\| !p\.custom\)\) throw/, 'a key waits for the yes about charges');
+  assert.match(page, /TABS = \{\n  free: .*'Most private'\],\n  tool: .*\n  key: /); // the private one comes first
   assert.match((await post('/api/model/key', { provider: 'openai' })).error, /Paste your API key/);
 
   const real = globalThis.fetch, asked = [];
@@ -115,8 +91,8 @@ test('an answer is read aloud as words: no code, links or signs, and not a whole
 });
 test('another agent of the browser gets a conversation of its own, outside the memory', async () => {
   await post('/api/memory', { on: true, about: 'I am new.' });
-  const mine = await say('mine 1 block'), other = await say('mine 1 block', undefined, { outside: true });
-  assert.deepEqual(other.tools, ['mine_practice_blocks']);
+  const mine = await say('What do I need?'), other = await say('What do I need?', undefined, { outside: true });
+  assert.equal(other.answer, mine.answer);
   const kept = (await get('/api/memory')).chats.map((c) => c.id);
   assert.ok(kept.includes(mine.thread)); assert.ok(!kept.includes(other.thread));
   await post('/api/memory/forget', {}); await post('/api/memory', { on: false });

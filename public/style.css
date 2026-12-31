@@ -192,12 +192,15 @@ label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px;
 .tabs button { display: grid; gap: 3px; text-align: left; white-space: normal; padding: 11px 13px; border-radius: 10px; align-content: start; }
 .tabs button b { font-weight: 650; font-size: 14px; } .tabs button span { color: var(--muted); font-size: 12px; font-weight: 400; }
 .tabs button[aria-selected=true] { border-color: var(--orange); background: #241d13; }
+/* The model on this computer comes first, in green: nothing the user writes leaves it. */
+.tabs .private { border-color: color-mix(in srgb, var(--ok) 55%, transparent); background: color-mix(in srgb, var(--ok) 8%, transparent); } .tabs .private[aria-selected=true] { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.tabs .private b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .tabs em { font: 600 11px/1 var(--sans, inherit); font-style: normal; color: #08150f; background: var(--ok); border-radius: 99px; padding: 4px 8px; }
 .pills { display: flex; gap: 6px; flex-wrap: wrap; } .pills button { border-radius: 999px; } .pills button[aria-pressed=true] { border-color: var(--orange); color: var(--orange); }
 .end { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; align-items: center; }
 .model { display: grid; grid-template-columns: 1fr auto; gap: 3px 14px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
 .model.best { border-color: var(--orange); } .model.no { opacity: .62; }
 .model h3 { font-size: 14px; font-weight: 650; } .model .best-tag { color: var(--orange); font-size: 12px; font-weight: 600; margin-left: 8px; }
-.model p { font-size: 12.5px; color: var(--muted); grid-column: 1; } .model .do { grid-column: 2; grid-row: 1 / span 3; display: grid; gap: 5px; justify-items: end; }
+.model p { font-size: 12.5px; color: var(--muted); grid-column: 1; } .model p.short { color: var(--busy); } .model .link { grid-column: 1 / -1; min-width: 0; margin-top: 6px; } .model .do { grid-column: 2; grid-row: 1 / span 4; display: grid; gap: 5px; justify-items: end; }
 .alert { background: #2b1518; color: #ffb9bf; border-radius: 8px; padding: 9px 12px; font-size: 13px; overflow-wrap: anywhere; }
 .warn { background: #2a2314; color: #f0d79a; border-radius: 8px; padding: 9px 12px; font-size: 13px; }
 .good { background: #12281f; color: #9fe8c6; border-radius: 8px; padding: 9px 12px; font-size: 13px; overflow-wrap: anywhere; }

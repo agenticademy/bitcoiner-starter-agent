@@ -40,7 +40,7 @@ async function draw() {
 
 /** The score, with Share at its side. */
 function top() {
-  if (practice) return el('div.warn', 'These practice nodes are made up, so they earn no points. Your own nodes do: set up your dashboard and start one.');
+  if (practice) return el('div.warn', 'No node runs yet, so there are no points. Set up your dashboard and start one to earn the first.');
   return el('div.score', el('p.big', num(score.points), el('small', score.points === 1 ? 'point' : 'points')),
     el('p.muted', score.best ? `On this computer. Longest run: ${plural(score.best, 'day')} without a stop` : score.nodes.length ? 'Your first whole day is on its way' : 'Start a node on a test network or mainnet to earn your first points'),
     score.points > 0 && el('button.primary', { onclick: share }, 'Share'));
@@ -54,7 +54,7 @@ function mine(pane) {
     el('ul.badges', score.achievements.map((a) => el(`li${a.has ? '.has' : ''}`, el('span.medal', { 'aria-hidden': 'true' }, a.has ? '✓' : a.goal || '·'), el('div', el('b', a.name), el('p', a.about),
       !a.has && a.days > 0 && el('p.way', `${a.days} of ${plural(a.goal, 'day')}`)), el('span.hide', a.has ? 'Earned' : 'Not yet')))),
     el('details', el('summary.muted', { style: 'cursor:pointer' }, 'How points work'), el('ul.rules',
-      el('li', 'A node earns its points when it starts, and again after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on a test network. Regtest, practice nodes and Tor earn none.'),
+      el('li', 'A node earns its points when it starts, and again after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on a test network. Regtest and Tor earn none.'),
       el('li', 'A Bitcoin node that checks its whole chain, full or pruned, earns 10 more, once for each network.'),
       el('li', 'A stop starts the count of days again. A restart of up to an hour, for an update, does not.'),
       el('li', 'A start pays at most once a day for each node.'),
@@ -84,7 +84,7 @@ async function leaderboard(pane, refresh = false) {
   ].filter(Boolean));
   clearInterval(clock); clock = setInterval(tick, 1000); tick();
 }
-/** The practice version lives in the browser, where a page cannot choose its way out. */
+/** The website's version lives in the browser, where a page cannot choose its way out. */
 function torSwitch() {
   if (practice) return null;
   const spot = el('div'), box = el('input', { type: 'checkbox', checked: score.tor, onchange: async () => {

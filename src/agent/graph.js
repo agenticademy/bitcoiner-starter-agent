@@ -140,7 +140,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
       if (p.ask && !refused.has(aim(c))) asks.push({ id: c.id, tool: c.name, node: toolByName(c.name) && c.args?.node, ...p.ask });
     }
     if (!asks.length) return { decisions: {} };
-    // Named here because a browser, where the practice version runs, forgets the config after an await.
+    // Named here because a browser, where the page on the website runs, forgets the config after an await.
     return { decisions: context.runWithConfig(config, () => interrupt({ asks })) }; // { [call id]: 'yes' | 'no' }
   }
 

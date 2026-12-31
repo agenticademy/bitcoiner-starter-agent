@@ -142,7 +142,7 @@ export function nextStep(snap, { needsModel = false } = {}) {
   if (practice.state === 'ok' && practice.blocks === 0) return { id: 'mine', level: 'todo', title: 'Mine your first blocks', text: 'Your practice network is empty. On it, you make the blocks.', action: { label: 'Mine 101 blocks', do: 'mine_practice_blocks', args: { count: 101 } } };
   const starting = on.filter((n) => n.state === 'starting' || n.state === 'stopping'), syncing = on.filter((n) => n.state === 'syncing');
   if (starting.length) return { id: 'wait', level: 'busy', title: `${starting[0].label} is ${starting[0].state === 'stopping' ? 'stopping' : 'starting'}`, text: starting[0].note };
-  if (needsModel) return { id: 'add-model', level: 'todo', title: 'Now give me a model, and we can talk', text: 'Use the coding tool you already have, an API key, or a free model that runs on this computer.', model: true };
+  if (needsModel) return { id: 'add-model', level: 'todo', title: 'Now give me a model, and we can talk', text: 'Use a free model that runs on this computer, the most private choice, the coding tool you already have, or an API key.', model: true };
   const update = snap.updates?.find((u) => nodes.some((n) => n.kind === u.kind && (n.hasData || n.state !== 'off')));
   if (update) return { id: `update-${update.kind}-${update.to}`, level: 'todo', title: `${update.software} ${update.to} is out`, text: `You run ${update.from}. New releases often fix security problems, so update soon.`, action: { label: `Update ${update.software}`, do: 'update_software', args: { kind: update.kind } }, docs: update.notes, docsLabel: 'What is new' };
   if (syncing.length) {

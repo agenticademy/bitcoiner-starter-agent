@@ -1,6 +1,6 @@
-// The installation, guided from inside the practice dashboard by the character at the center. It
+// The installation, guided from inside the dashboard on the website by the character at the center. It
 // notices when the visitor's own dashboard is running, and then shows that one instead.
-import { $, command, el, stepper } from '../public/ui.js';
+import { $, closeDialog, command, el, openDialog, stepper } from '../public/ui.js';
 import { guiding, lookAtStep, react } from '../public/character.js';
 import { dockerGuide } from '../src/advisor.js';
 import { onGuide } from './hooks.js';
@@ -14,25 +14,30 @@ let system = /Win/i.test(navigator.platform) ? 'windows' : /Mac/i.test(navigator
 let arm = system === 'mac'; // most Macs in use; Chrome tells for sure
 navigator.userAgentData?.getHighEntropyValues?.(['architecture']).then((v) => { if (v.architecture) arm = v.architecture === 'arm'; }, () => {});
 
-let step = 0, shown = '', note = null; // 0: not started
+let step = 0, shown = '', note = null, wanted = ''; // 0: not started. wanted: the node they pressed Start on
 const STEPS = ['Docker', 'Install', 'Connect'], LAST = STEPS.length;
 const go = (n) => { if (n > step && step) react('done'); step = n; store('step', n); note = null; redraw(); };
 function redraw() { shown = ''; draw($('#next')); $('#center').classList.remove('talking'); $('#next').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); lookAtStep($('#next')); }
-export const start = () => { go(step || 1); };
+const COMPUTER = 'Nodes run on a Mac, Windows or Linux computer. Open this page there and I set it up with you.';
+export function start(node = '') {
+  if (phone) { openDialog('This needs a computer', [el('p', COMPUTER), el('div.end', el('button.primary', { onclick: closeDialog }, 'Got it'))]); return; }
+  wanted = node || wanted;
+  go(step || 1);
+}
 onGuide((words) => { system = /windows/i.test(words) ? 'windows' : /linux|ubuntu/i.test(words) ? 'linux' : /\bmac/i.test(words) ? 'mac' : system; start(); });
-export const words = () => (step ? 'I am setting it up with you. Take your time.' : 'I am the practice agent. Ask me something.');
+export const words = () => (step ? 'I am setting it up with you. Take your time.' : 'Ask me about running your own node.');
 
 const pills = () => el('div.pills', Object.entries(SYSTEMS).map(([id, name]) => el('button', { type: 'button', 'aria-pressed': String(id === system), onclick: () => { system = id; redraw(); } }, name)));
 const link = (label, href, cls = '') => el(`a.button${cls}`, { href, target: '_blank', rel: 'noopener' }, label);
 const next = (label, n = step + 1, cls = '.primary') => el(`button${cls}`, { onclick: () => go(n) }, label);
 
 const BODY = {
-  0: () => [el('h3', 'Hi. This is a practice dashboard, so press anything.'),
-    el('p', phone ? 'The nodes and coins are made up. To run your own, open this page on a Mac, Windows or Linux computer.' : 'The nodes and coins are made up. When you want your own, I set them up with you on this computer. If you already run a node, I connect it.'),
+  0: () => [el('h3', 'Hi. Let us start your first node.'),
+    el('p', phone ? `Nothing runs yet. ${COMPUTER}` : 'Nothing runs yet. Your nodes run on this computer, and I take you through it: Docker, one line to install me, and the first start. If you already run a node, I connect to it.'),
     !phone && el('div.actions', next('Set it up on my computer', 1))],
   1() {
     const g = dockerGuide({ platform: { mac: 'darwin', windows: 'win32', linux: 'linux' }[system], appleSilicon: arm, arch: arm && system !== 'mac' ? 'arm64' : 'x64' });
-    return [el('h3', 'First, Docker'), el('p', 'Your nodes run inside Docker, a free program that keeps them apart from the rest of your computer.'), pills(),
+    return [el('h3', 'First, Docker'), wanted && el('p', `${wanted} runs on your own computer, so first we set up your dashboard there. Then press Start on it.`), el('p', 'Your nodes run inside Docker, a free program that keeps them apart from the rest of your computer.'), pills(),
       el('ol', g.steps.slice(0, -1).map((s) => el('li', s))),
       el('div.actions', link(g.button.label, g.button.url, '.primary'), system === 'mac' && link(arm ? 'I have an Intel Mac' : 'I have Apple silicon', dockerGuide({ platform: 'darwin', appleSilicon: !arm }).button.url), next('Docker is running', 2, ''), next('I already run a node, skip Docker', 2, '.quiet'))];
   },
@@ -59,10 +64,10 @@ export function draw(box) {
   guiding(step > 0);
   return true;
 }
-/** What the real page shows at the top right: storage and Docker. Here, the way out of practice. */
+/** What the real page shows at the top right: storage and Docker. Here, the way to nodes of their own. */
 export function top(box) {
   if (box.children.length) return;
-  box.append(phone ? el('span.practice-tag', 'Practice') : el('button.primary', { onclick: start }, 'Set it up on my computer'));
+  box.append(phone ? el('span.practice-tag', 'Needs a computer') : el('button.primary', { onclick: () => start() }, 'Set it up on my computer'));
 }
 
 // ---------------------------------------------------------------- finding the visitor's own dashboard
@@ -73,7 +78,7 @@ let bar = false, points = null; // the site's bar has the points button, and wha
 const own = el('div.live', el('button.quiet', { onclick: () => { drop(); say('Press Look for it when you want to go on.'); } }, 'Not now'));
 document.body.append(own);
 const drop = () => { clearTimeout(timer); frame?.remove(); frame = null; own.className = 'live'; };
-/** True once the visitor's own dashboard covers the practice one. */
+/** True once the visitor's own dashboard covers this one. */
 export const over = () => live;
 /** 'granted', 'prompt', 'denied', or 'unknown' where the browser does not say. */
 const permission = () => navigator.permissions.query({ name: 'loopback-network' }).then((p) => p.state, () => 'unknown');
@@ -105,7 +110,7 @@ function show() {
 }
 const tellSite = () => { if (parent !== window) parent.postMessage({ from: 'bitcoiner-starter-agent', v: 1, type: 'points', points }, location.origin); };
 const pass = (type) => frame?.contentWindow.postMessage({ from: 'agenticademy', type }, HOME);
-// What the site's bar says, for their own dashboard. For the practice one: pointsInBar() in public/site.js.
+// What the site's bar says, for their own dashboard. For this one: pointsInBar() in public/site.js.
 function fromBar(e) {
   if (e.source !== parent || parent === window || e.origin !== location.origin || e.data?.from !== 'agenticademy') return;
   if (e.data.type === 'bar') bar = true;

@@ -44,7 +44,7 @@ Everything it writes is in `~/.bitcoiner-starter-agent`: the program, and next t
 
 This way needs no Node.js beforehand: the first start downloads it if you do not have it (into this folder on Mac and Linux, with winget on Windows), and a few libraries. Settings stay in `data/` in this folder. Keep the terminal window open while you use the dashboard. Closing it closes the dashboard and the agent; your nodes keep running.
 
-**Only want to look first?** `npm ci && npm run practice` builds a practice version into `dist/practice`: the same dashboard and agent inside a web page, with made-up nodes. Any web server can show it.
+**Only want to look first?** `npm ci && npm run practice` builds the page for a website into `dist/practice`: the same dashboard and agent, with every node off. Any web server can show it.
 
 ## The first ten minutes
 
@@ -57,9 +57,9 @@ This way needs no Node.js beforehand: the first start downloads it if you do not
 
 | | What it is | Good to know |
 |---|---|---|
+| **A free model** | Downloaded once from Hugging Face, and run here with [llama.cpp](https://github.com/ggml-org/llama.cpp). | The most private: what you write stays here. Free, but slower. Needs a Mac with Apple silicon, Linux, or Windows on an Intel or AMD processor. Only models that pass [our own test](docs/models.md) are offered. |
 | **Your coding tool** | Claude Code, Cursor, Codex, OpenCode or any other MCP client. The page gives you the command or link. | You chat in that tool and it runs the nodes. The dashboard shows what it does and asks you to approve risky steps. |
 | **Your API key** | Anthropic, OpenAI, OpenRouter, Google Gemini, or any OpenAI-compatible server such as Ollama or LM Studio. | You pay your provider. The key stays in `data/secrets.json` on this computer. |
-| **A free model** | Downloaded once from Hugging Face, and run here with [llama.cpp](https://github.com/ggml-org/llama.cpp). | Private and free, but slower. Needs a Mac with Apple silicon, Linux, or Windows on an Intel or AMD processor. Only models that pass [our own test](docs/models.md) are offered. |
 
 ![The three ways to add a model](docs/models.png)
 
@@ -192,7 +192,7 @@ src/rpc/    every RPC method, and what the agent may do with each
 src/mcp.js  the door for coding tools
 docker/     compose.yml and the ord and relay files
 evals/      the test a model must pass
-practice/   the practice version, built for a web page with esbuild
+practice/   the dashboard for a website, built with esbuild
 npm/        the npm package: the command is src/cli.js
 ```
 
@@ -201,7 +201,7 @@ The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph
 ```sh
 npm run update-nodes                           # point compose.yml at the newest releases
 npm run smoke                                  # run every node for real, on the practice network and Tor
-npm run practice                               # build the practice version for a web page
+npm run practice                               # build the page for a website
 npm run package                                # build the npm package into dist/npm
 npm test                                       # the tests, no Docker needed
 npm run eval -- http://127.0.0.1:1234/v1 name  # test a model behind any OpenAI-compatible server

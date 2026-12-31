@@ -1,4 +1,4 @@
-// Builds the practice dashboard into dist/practice: plain files for any website.
+// Builds the dashboard for a website into dist/practice: plain files, no nodes.
 //   npm run practice            into dist/practice
 //   npm run practice -- folder  into that folder (its old content goes)
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ const { metafile } = await build({ ...options, metafile: true, entryPoints: { ap
 cpSync(path.join(HERE, 'early.js'), path.join(out, 'early.js'));
 for (const f of ['voice.html', 'voice-return.js']) cpSync(path.join(HERE, f), path.join(out, f)); // back from the sign-in of ElevenLabs
 for (const f of ['style.css', 'icon.svg']) cpSync(path.join(ROOT, 'public', f), path.join(out, f));
-const page = readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace('<title>Bitcoiner Starter Agent</title>', '<title>Bitcoiner Starter Agent, practice version</title>\n<meta name="robots" content="noindex">\n<script src="early.js"></script>')
+const page = readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8').replace('<title>Bitcoiner Starter Agent</title>', '<title>Bitcoiner Starter Agent</title>\n<meta name="robots" content="noindex">\n<script src="early.js"></script>')
   // The character starts loading with the page, not after its scripts.
   .replace('</button>\n    </div>', '</button>\n      <iframe class="character" src="/embed/bitcoiner-agent" title="" tabindex="-1" aria-hidden="true" sandbox="allow-scripts allow-same-origin"></iframe>\n    </div>');
 if (!page.includes('class="character"') || !page.includes('early.js')) throw new Error('public/index.html changed: the character has no place in the practice page.');
