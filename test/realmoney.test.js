@@ -12,7 +12,7 @@ const { HIDDEN_AGENT, isReal, mustAccept, payRisks, risksOf, startRisks, visible
 const { answer, askUser, pendingApprovals } = await import('../src/approvals.js');
 const { prepare } = await import('../src/agent/tools.js');
 
-const PORT = 20994, BASE = `http://127.0.0.1:${PORT}`;
+const PORT = 20998, BASE = `http://127.0.0.1:${PORT}`;
 let server;
 before(async () => {
   server = spawn(process.execPath, ['src/server.js'], { cwd: new URL('..', import.meta.url), env: { ...process.env, PORT, BITCOINER_DOCKER: '/no/such/docker', BITCOINER_DATA: mkdtempSync(path.join(os.tmpdir(), 'bitcoiner-')) }, stdio: 'ignore' });
