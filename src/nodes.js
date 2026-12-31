@@ -1,8 +1,8 @@
 // The state of every node, and what can be done with them: start, stop, restart, change, delete.
 import { totalmem } from 'node:os';
 import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, TUNING, hasMode, modeSizeGB, needsOf, nodeById, tunes } from './catalog.js';
-import { getNode, getVersion, setNode, setVersion } from './config.js';
-import { SOURCES, findLatest, newer } from './versions.js';
+import { getNode, getVersion, setNode, setVersion, startVersion } from './config.js';
+import { SOURCES, findLatest, isSkipped, newer } from './versions.js';
 import { containers, dockerState, exec, innerDisk, logs, removeData, stop, volumes } from './docker.js';
 import { borrows, bringUp, forgetExtra, readExtra, takeBack } from './ecash.js';
 import { jobs, startJob } from './jobs.js';
@@ -340,9 +340,13 @@ export async function startNode(id, wantedMode) {
   // A program with no data here yet starts on the newest release. One with data waits for a yes.
   const { nodes } = await snapshot();
   for (const kind of new Set(plan.list.map((x) => x.node.kind))) {
-    if (nodes.some((n) => n.kind === kind && n.hasData) || !updates().some((u) => u.kind === kind)) continue;
-    setVersion(kind, latest[kind]);
-    notes.push(`It uses ${KINDS[kind].software} ${latest[kind].version}, the newest official release.`);
+    if (nodes.some((n) => n.kind === kind && n.hasData)) {
+      const { version } = getVersion(kind);
+      if (isSkipped(kind, version) && plan.list.some((x) => x.node.kind === kind && !nodes.find((n) => n.id === x.node.id).hasData)) notes.push(`It uses ${KINDS[kind].software} ${version}, like your other ${KINDS[kind].software} nodes with data. That release can freeze while it syncs for the first time. A new one will show an Update button here.`);
+      continue;
+    }
+    const before = getVersion(kind).version, { version } = startVersion(kind, latest[kind]);
+    if (version !== before) notes.push(`It uses ${KINDS[kind].software} ${version}, ${newer(version, before) ? 'the newest official release' : `because ${before} can freeze while it syncs for the first time`}.`);
   }
   for (const { node, mode } of plan.list) {
     setNode(node.id, { mode, started: true });

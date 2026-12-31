@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import './helpers.js';
-const { SOURCES, findLatest, newer, pinned, versionIn, versionOf } = await import('../src/versions.js');
-const { envText } = await import('../src/config.js');
+const { SOURCES, findLatest, freshVersion, isSkipped, newer, pinned, versionIn, versionOf } = await import('../src/versions.js');
+const { envText, keepVersions } = await import('../src/config.js');
 
 const both = [{ architecture: 'amd64' }, { architecture: 'arm64' }], digest = `sha256:${'a'.repeat(64)}`;
 const tag = (name, images = both) => ({ name, images, digest });
@@ -33,6 +33,28 @@ test('the newer of the repo and this computer wins', () => {
   assert.equal(versionOf('ord', { ord: { version: '0.1.0', value: '0.1.0' } }).version, p.ord.version);
   assert.match(envText({}, { ord: { version: '99.0.0', value: '99.0.0' } }), /^ORD_VERSION=99\.0\.0$/m);
   assert.match(envText({}), new RegExp(`^BITCOIN_IMAGE=${p.bitcoin.value}$`, 'm'));
+});
+test('a skipped release is never picked, and the next one ends the hold', async () => {
+  const hub = (...names) => web({ 'hub.docker.com': { results: names.map((n) => tag(n)), next: null } });
+  assert.equal((await findLatest('lightning', hub('v0.22.0-beta', 'v0.21.8-beta'))).version, '0.21.8');
+  assert.equal((await findLatest('lightning', hub('v0.22.1-beta', 'v0.22.0-beta', 'v0.21.8-beta'))).version, '0.22.1');
+  for (const [kind, p] of Object.entries(pinned())) assert.ok(!isSkipped(kind, p.version), `${kind} ${p.version}`);
+});
+test('a computer with data from the skipped release keeps it, and any other gets the pinned one', () => {
+  const [version, value] = Object.entries(SOURCES.lightning.skip)[0], data = { 'lnd-signet': { started: true } };
+  assert.equal(versionIn(value), version);
+  assert.deepEqual(keepVersions({ nodes: data, versions: { ord: 1 } }), { ord: 1, lightning: { version, value } });
+  // Its data was deleted, it only has other nodes, or the version was already noted: nothing to keep.
+  for (const c of [{ nodes: {} }, { nodes: { 'lnd-signet': { port: 9 }, 'btc-signet': { started: true } } }]) assert.equal(keepVersions(c), undefined);
+  const noted = { lightning: pinned().lightning };
+  assert.equal(keepVersions({ nodes: data, versions: noted }), noted);
+});
+test('a program with no data starts on the newest release known, never on a skipped one', () => {
+  const [version, value] = Object.entries(SOURCES.lightning.skip)[0], pin = pinned().lightning, next = { version: '99.0.0', value: 'x' };
+  assert.equal(freshVersion('lightning', { version, value }).version, pin.version);
+  assert.equal(freshVersion('lightning', { version, value }, next), next);
+  assert.equal(freshVersion('lightning', next, pin), next);
+  assert.equal(freshVersion('lightning').version, pin.version);
 });
 test('README and pages name no version that would go stale', () => {
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
