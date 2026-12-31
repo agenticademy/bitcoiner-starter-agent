@@ -17,7 +17,7 @@ async function problem() {
   if (gpu.info?.isFallbackAdapter) return 'This computer has no graphics card the browser can use, and without one a model takes minutes to answer.';
   return null;
 }
-const NO_ROOM = 'This window has no room for the file. Open this page in a normal window, or download the file there and press "Use a file I have" here.';
+const NO_ROOM = 'This window has no room for the model. Download it with another browser, using the link below, and then press "Use a file I have" here.';
 /** How much this browser still lets the page keep, and how much it keeps already. Private windows get little, whatever the disk has. */
 async function space() {
   try { const e = await navigator.storage.estimate(); return { free: e.quota - e.usage, used: e.usage }; } catch { return { free: Infinity, used: Infinity }; }
