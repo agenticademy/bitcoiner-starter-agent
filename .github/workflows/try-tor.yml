@@ -4,16 +4,18 @@ permissions: { contents: read }
 jobs:
   tor-browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { kind: [quick, free] } }
+    env: { KIND: '${{ matrix.kind }}' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: lts/*, cache: npm }
       - run: npm ci --no-fund --no-audit
       - run: pip install -q selenium && python3 try/get.py
-      - run: (nohup node src/server.js > server.log 2>&1 &) ; sleep 4; python3 -u try/try.py
+      - run: (nohup node try/stub.mjs > /dev/null 2>&1 &); (nohup node src/server.js > server.log 2>&1 &) ; sleep 4; python3 -u try/try.py
       - if: always()
-        run: cat server.log; docker logs bitcoiner-tor-1 2>&1 | grep -v '\.onion' | tail -4; tail -60 shots/gecko.log | cut -c1-260 | sed -E 's/[a-z2-7]{52,56}/(hidden)/g'
+        run: cat server.log; docker logs bitcoiner-tor-1 2>&1 | grep -v '\.onion' | tail -4; tail -3 shots/gecko.log | cut -c1-260 | sed -E 's/[a-z2-7]{52,56}/(hidden)/g'
       - if: always()
         uses: actions/upload-artifact@v6
-        with: { name: shots, path: shots, retention-days: 3 }
+        with: { name: 'shots-${{ matrix.kind }}', path: shots, retention-days: 3 }

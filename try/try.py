@@ -22,7 +22,9 @@ def until(what, f, s):
     raise SystemExit(f'FAIL {what}')
 tor = lambda: next(n for n in api('/api/status')['nodes'] if n['id'] == 'tor')
 print(api('/api/act', {'tool': 'start_node', 'args': {'node': 'tor'}, 'yes': True}))
-print(api('/api/model/local', {'id': 'qwen3.5-4b'}))
+if os.environ['KIND'] == 'free':
+    api('/api/model/local', {'id': 'qwen3.5-4b'}); until('the free model runs', lambda: api('/api/status')['model']['active'], 1000)
+else: print(api('/api/model/key', {'provider': 'custom', 'baseURL': 'http://127.0.0.1:5055/v1', 'model': 'stand-in', 'apiKey': 'none'}))
 until('Tor joined its network', lambda: tor()['state'] == 'ok', 240)
 v = api('/api/onion', {'on': True}); assert v.get('on'), v.get('error')
 address, key = v['address'], v['key']; print('ok   the address is made')
@@ -68,7 +70,6 @@ try:
         except Exception as e: print('     ', str(e).split('\n')[0][:90].replace(address, '(address)'))
         time.sleep(4); return bool(d.find_elements(By.ID, 'card-tor'))
     until('with the key the dashboard opens', page, 240)
-    until('the free model runs', lambda: api('/api/status')['model']['active'], 700)
     d.set_window_size(1300, 950); time.sleep(6); shot('open')
     print('    ', d.execute_script("return [location.protocol, isSecureContext, document.querySelector('#machine').textContent].join(' | ')"))
     box = d.find_element(By.ID, 'text'); box.send_keys('In one short sentence: what is a Bitcoin node?'); d.find_element(By.ID, 'send').click()
@@ -76,7 +77,7 @@ try:
         a = [x.text for x in d.find_elements(By.CSS_SELECTOR, '.msg.it') if x.text.strip()]
         busy = d.find_element(By.ID, 'send').text
         return a and busy == 'Send' and a[-1]
-    print('    ', until('the model of the computer answers in Tor Browser', said, 420)[:300]); shot('answer')
+    print('    ', until('the model of the computer answers in Tor Browser', said, 1100)[:300]); shot('answer')
     r = d.execute_async_script("""const done = arguments[0]; const post = (p, b) => fetch(p, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Dashboard': 'page' }, body: JSON.stringify(b) }).then(async r => r.status + ' ' + (await r.text()).slice(0, 120));
       Promise.all([post('/api/act', { tool: 'start_node', args: { node: 'btc-mainnet' }, yes: true }), post('/api/onion', { on: false }), fetch('/api/onion').then(r => r.text()), fetch('/mcp', { method: 'POST' }).then(r => r.status)]).then(done)""")
     print('refused from there:', *r, sep='\n     ')
