@@ -28,11 +28,11 @@ v = api('/api/onion', {'on': True}); assert v.get('on'), v.get('error')
 address, key = v['address'], v['key']; print('ok   the address is made')
 
 root = os.path.abspath('tor-browser/Browser'); o = Options(); o.binary_location = root + '/firefox'
-o.add_argument('-headless'); o.add_argument('-remote-allow-system-access')
+o.add_argument('-headless')
 for k, x in {'torbrowser.settings.enabled': True, 'torbrowser.settings.quickstart.enabled': True, 'app.update.enabled': False, 'intl.language_notification.shown': True}.items(): o.set_preference(k, x)
 env = {**os.environ, 'LD_LIBRARY_PATH': f'{root}:{root}/TorBrowser/Tor', 'FONTCONFIG_PATH': f'{root}/fontconfig', 'HOME': root}
 gd = glob.glob(os.environ.get('GECKOWEBDRIVER', '/usr/local/share/gecko_driver') + '/geckodriver*')[0]
-d = webdriver.Firefox(options=o, service=Service(gd, env=env, log_output='shots/gecko.log')); d.set_page_load_timeout(120)
+d = webdriver.Firefox(options=o, service=Service(gd, env=env, log_output='shots/gecko.log', service_args=['--allow-system-access'])); d.set_page_load_timeout(120)
 def shot(n):
     try: d.save_screenshot(f'shots/{n}.png')
     except Exception as e: print('no shot', e)
