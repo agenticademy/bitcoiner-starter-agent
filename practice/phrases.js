@@ -11,9 +11,10 @@ const NETWORK = [['regtest', /regtest|practice|pr[aá]ctica/i], ['testnet4', /te
 function nodeIn(text) {
   const exact = NODE_IDS.find((id) => text.toLowerCase().includes(id));
   if (exact) return exact;
-  const kind = /nostr|relay/i.test(text) ? 'nostr' : /lightning|lnd/i.test(text) ? 'lightning' : /\bord\b|inscription|rune/i.test(text) ? 'ord' : /bitcoin|btc|node|nodo/i.test(text) ? 'bitcoin' : null;
+  const kind = /\btor\b/i.test(text) ? 'tor' : /nostr|relay/i.test(text) ? 'nostr' : /lightning|lnd/i.test(text) ? 'lightning' : /\bord\b|inscription|rune/i.test(text) ? 'ord' : /bitcoin|btc|node|nodo/i.test(text) ? 'bitcoin' : null;
   const network = NETWORK.find(([, re]) => re.test(text))?.[0];
   if (kind === 'nostr') return 'nostr-relay';
+  if (kind === 'tor') return 'tor';
   return kind && network ? NODES.find((n) => n.kind === kind && n.network === network)?.id : network && /start|run|stop|block|height|inicia|arranca|para\b|det[eé]n|bloque/i.test(text) ? `btc-${network}` : null;
 }
 const FREE = 'For free conversation, press the button at the top and load a free model in this browser, or set up your own dashboard.';

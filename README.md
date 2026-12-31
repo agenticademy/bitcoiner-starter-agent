@@ -1,6 +1,6 @@
 # Bitcoiner Starter Agent
 
-Run your own Bitcoin, Lightning, ord and Nostr nodes on your computer, with an agent at the center of the dashboard that sets them up with you.
+Run your own Bitcoin, Lightning, ord, Nostr and Tor nodes on your computer, with an agent at the center of the dashboard that sets them up with you.
 
 ![The dashboard: every node in one line, and the one the agent works on is open](docs/dashboard.png)
 
@@ -42,9 +42,9 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 | | What it is | Good to know |
 |---|---|---|
+| **A free model** | Downloaded once from Hugging Face, and run here with [llama.cpp](https://github.com/ggml-org/llama.cpp). | The most private: what you write stays here. Free, but slower. Needs a Mac with Apple silicon, Linux, or Windows on an Intel or AMD processor. Only models that pass [our own test](docs/models.md) are offered. |
 | **Your coding tool** | Claude Code, Cursor, Codex, OpenCode or any other MCP client. The page gives you the command or link. | You chat in that tool and it runs the nodes. The dashboard shows what it does and asks you to approve risky steps. |
 | **Your API key** | Anthropic, OpenAI, OpenRouter, Google Gemini, or any OpenAI-compatible server such as Ollama or LM Studio. | You pay your provider. The key stays in `data/secrets.json` on this computer. |
-| **A free model** | Downloaded once from Hugging Face, and run here with [llama.cpp](https://github.com/ggml-org/llama.cpp). | Private and free, but slower. Needs a Mac with Apple silicon, Linux, or Windows on an Intel or AMD processor. Only models that pass [our own test](docs/models.md) are offered. |
 
 ![The three ways to add a model](docs/models.png)
 
@@ -56,6 +56,7 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 | Lightning | LND | mainnet, testnet4, signet, regtest |
 | ord (inscriptions and runes) | ord | mainnet, testnet4, signet, regtest |
 | Nostr relay | strfry | one relay, for this computer |
+| Tor | Tor | a private connection for this dashboard |
 
 **Networks.** Mainnet is real money. Testnet4 and signet are public test networks with free coins. Regtest is a private practice network that lives only on your computer.
 
@@ -63,13 +64,15 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 **Nodes you already run.** Press **Find my nodes** at the top. It looks for Bitcoin Core, LND, ord and Nostr relays, run natively or in Docker, and **Connect all** puts each on the card of its network. It looks on this computer, or on another one you reach with `ssh`: write it as you do there, like `you@mac-mini.local`. The dashboard only looks at these nodes: it never starts, stops, changes or spends from them, and never publishes to a relay. For LND it takes only `readonly.macaroon`, and refuses one that can spend. For a node it does not find, press **⋯** on its card and **Connect one I already run**. Umbrel and Start9 should work that way, though we have not tried those two. You do not need Docker for any of this. [How it looks](docs/find-nodes.md).
 
+**Tor.** With its card on, the leaderboard and the look for new versions go through Tor, and only through it, so neither sees your internet address. On arrival the dashboard offers to start it first. It does not cover pages that you open in your browser (agenticademy.org too, unless you use Tor Browser), what Docker downloads, the nodes that your Bitcoin and Lightning nodes talk to, or a model behind an API key. Any program on this computer can use it too, at `socks5://localhost:9050`. It is not a relay: it carries nobody else's traffic.
+
 **Storage.** A full mainnet node takes about 1 TB, so plan a 2 TB SSD. A pruned one checks everything and takes about 27 GB, but ord cannot use it. Each test network takes 30 to 40 GB. [All sizes and their sources](docs/storage.md).
 
 **ord** has no ready-made Docker image, so the first start builds it from its source code. That takes from 5 to 20 minutes.
 
 **Versions.** This repo always points to the newest official release of each program. Every day a [GitHub Action](.github/workflows/node-versions.yml) looks for new ones, runs all the nodes with them on the practice network, and saves the change only if everything works. Release candidates never count. Your dashboard looks once a day too, and offers an **Update** button when a program you use has a new release: it never updates a node with data without your yes. To turn that check off, start with `BITCOINER_CHECK_UPDATES=0`.
 
-Images are pinned by their digest, so nobody can swap one behind a version number. LND's image is made by Lightning Labs. Bitcoin Core and strfry publish no image with version numbers, so those two come from well-known community builds ([bitcoin/bitcoin](https://hub.docker.com/r/bitcoin/bitcoin), [dockurr/strfry](https://hub.docker.com/r/dockurr/strfry)), and only for versions the projects themselves released.
+Images are pinned by their digest, so nobody can swap one behind a version number. LND's image is made by Lightning Labs. Bitcoin Core, strfry and Tor publish no image of these programs with version numbers, so those three come from community builds ([bitcoin/bitcoin](https://hub.docker.com/r/bitcoin/bitcoin), [dockurr/strfry](https://hub.docker.com/r/dockurr/strfry), [dockurr/tor](https://hub.docker.com/r/dockurr/tor)), and only for versions the projects themselves released.
 
 ## What the agent can and cannot do
 
@@ -89,7 +92,37 @@ These locks do not depend on the model behaving well:
 
 6. **Your addresses and amounts only.** In the chat, a transaction can pay only to an address, and only an amount, that you wrote there. One that comes from a log, a page or the model's own mind is refused. For a coding tool, whose chat the dashboard cannot see, the page shows you the addresses first and waits for your yes. Then the dashboard checks that what the node built pays exactly what was asked. The answer in the chat is written from that checked transaction and not by the model, and fee rates and amounts reach the model already in sats, because small models get the zeros wrong.
 
-It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord and the relay. Open a card, then press **⋯** and **Methods** to browse them.
+It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord, the relay and Tor. Open a card, then press **⋯** and **Methods** to browse them.
+
+## More tools
+
+Press **Tools** under the chat to connect a remote MCP server by its address, such as `https://huggingface.co/mcp`. The agent can then use the tools of that server too, next to its own 15 actions.
+
+- **It asks you before every use**, and the question shows what is sent and to whom. There is no "always allow", because this dashboard cannot check what somebody else's server does.
+- A call that holds a secret is refused. What comes back is cut short, cleaned of secrets and given to the model as data, not as instructions.
+- An address or an amount that comes from such a server never goes into a transaction. Only what you wrote does.
+- You choose which tools of a server are on. There is a limit, because too many confuse a model.
+- Some servers ask for an access token, which stays in `data/secrets.json`. A server that only offers a sign-in does not work yet.
+
+It also works the other way. Your coding tool connects to the dashboard over MCP (see [Add a model](#add-a-model)) and gets the 15 actions, not the servers you connected. An AI agent in your browser can see how the nodes are and ask this agent something over [WebMCP](https://github.com/webmachinelearning/webmcp), a draft that Chrome is trying out. It gets a conversation of its own that you see in the chat, it does not see yours or the memory, and what needs a yes waits for yours.
+
+## Memory
+
+Off until you turn it on with **Add memory**. Then the agent knows what you write about yourself, and your conversations are still there after a restart. It is kept in `data/memory.json`: your words and the agent's answers, not what the nodes said in between. You can delete one conversation or everything. What you write about yourself informs its answers and never counts as a yes to an action.
+
+## Achievements and the leaderboard
+
+The dashboard rewards keeping nodes up, counted on your computer:
+
+- A node earns its points when it starts and after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on signet or testnet4. Regtest and Tor earn none.
+- A Bitcoin node that checks its whole chain, full or pruned, earns 10 more, once per network.
+- A restart of up to an hour keeps the days, so updating costs nothing. A start pays at most once a day per node.
+
+It keeps totals and each node's current run in `data/score.json`, not a history. The days come from Docker, so they count also while the dashboard is closed. A node you connected tells its own age if it can (Bitcoin Core and ord). LND and relays cannot, so open the dashboard at least once a day to keep their run.
+
+**The leaderboard is optional.** If you pick a name and join, the dashboard tells agenticademy.org which of your nodes are up and for how long, twice a day and when you refresh, signed with a key made for this alone. Everyone sees the name, points, longest run and number of achievements. The run each node is in when you join counts too, up to a year, and from then on the site counts by its own clock. It cannot check that first run, and this code is open, so it is a friendly table and not proof.
+
+The site does not keep internet addresses, but its host sees them, as any host does. **Go only through Tor** hides yours from both, and from the sources of new versions. It turns on by itself when you start the Tor card, and works with Tor Browser too. If Tor is not there, the dashboard asks nothing. It does not cover pages you open at agenticademy.org in your browser. `BITCOINER_TOR=host:port` names a Tor somewhere else.
 
 ## Real money
 
@@ -102,13 +135,16 @@ It knows every method of Bitcoin Core and LND, taken from the programs themselve
 - Everything listens on `127.0.0.1`, so other computers cannot reach the dashboard or the nodes' ports. The dashboard also refuses requests from other websites open in your browser.
 - **Find my nodes** runs a few fixed commands that only read, on this computer or on the one you name, with the SSH key you already use. It never scans a network, never asks for a password, and never reads `admin.macaroon`.
 - **A node you connect** is asked directly from this computer, or through your SSH connection. Its password or read-only credential stays in `data/secrets.json`, no model sees it, and it goes only to that node. Outside your home network the dashboard insists on `https`.
-- **agenticademy.org can show the dashboard inside its page**, only after you approve it once on this computer. It cannot read it or press anything, and learns only which setup steps are done. Deleting data and changing mainnet nodes stay in the dashboard's own tab. Press **Stop** at the bottom of the page to end it. [How it works](docs/embed.md).
+- **agenticademy.org can show the dashboard inside its page**, only after you approve it once on this computer. It cannot read it or press anything, and learns only which setup steps are done and your total points, for the button in its bar. You can also find and connect your own nodes there. They come back by themselves after a restart, and if you say yes, new ones on that computer too. Deleting data, changing mainnet nodes and using connected MCP servers stay in the dashboard's own tab. Press **Stop** at the bottom of the page to end it. [How it works](docs/embed.md).
 - The Nostr relay accepts any program on this computer, and that includes web pages, as Nostr web apps need. Do not keep private notes in it.
 - Any program running as your user can use the nodes, as with any local node. **That includes a coding tool with access to your terminal.** The limits above hold for the actions it gets from this dashboard, not for commands that you let it run by itself.
 - With an API key or a coding tool, your questions and the state of your nodes go to that provider. With a free model, nothing leaves your computer.
 - Press the space bar to talk. Your browser turns speech into text and reads the answers aloud, and some browsers send the sound to their own service for that. If you add an ElevenLabs key, the answers go to ElevenLabs to be read, and the key stays in that tab until you close it.
+- If you connect an MCP server, it gets what the agent sends to it after your yes, and its operator sees your IP address. The dashboard also contacts it when it starts, to read its list of tools.
 - Bitcoin mainnet and test nodes connect to other nodes over the internet, so those nodes see your IP address.
-- Your choices, keys and models live in `data/`, which git ignores.
+- With memory on, what you wrote about yourself and the recent messages of the open conversation go to your model with each message. With an API key they go to that provider and add a little to the cost. With a free model they stay on your computer. A coding tool does not get the memory.
+- Nothing goes to the leaderboard unless you join it. Then agenticademy.org gets a name, which nodes are up and for how long. Never addresses, amounts or messages. **Leave** deletes your entry from the table, and older copies of the file are cleared every day.
+- Your choices, keys, memory and models live in `data/`, which git ignores.
 
 ## Without the dashboard
 
@@ -148,7 +184,7 @@ The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph
 
 ```sh
 npm run update-nodes                           # point compose.yml at the newest releases
-npm run smoke                                  # run every node for real on the practice network
+npm run smoke                                  # run every node for real, on the practice network and Tor
 npm run practice                               # build the practice version for a web page
 npm test                                       # the tests, no Docker needed
 npm run eval -- http://127.0.0.1:1234/v1 name  # test a model behind any OpenAI-compatible server

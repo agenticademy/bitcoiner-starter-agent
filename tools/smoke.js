@@ -6,9 +6,12 @@ import { runTool } from '../src/agent/tools.js';
 import { containerName, docker } from '../src/docker.js';
 import { minePractice, snapshot, startNode } from '../src/nodes.js';
 import { callMethod, lncli } from '../src/rpc/index.js';
+import { BOARD } from '../src/score.js';
+import { overTor } from '../src/tor.js';
+import { SOURCES, findLatest } from '../src/versions.js';
 import { nodeById } from '../src/catalog.js';
 
-const IDS = ['btc-regtest', 'lnd-regtest', 'ord-regtest', 'nostr-relay'];
+const IDS = ['btc-regtest', 'lnd-regtest', 'ord-regtest', 'nostr-relay'], ONLY = process.argv.includes('--tor');
 const until = async (what, ok, minutes) => {
   const end = Date.now() + minutes * 60000;
   for (;;) {
@@ -22,7 +25,19 @@ const until = async (what, ok, minutes) => {
 const check = (what, good, detail = '') => { if (!good) throw new Error(`${what} ${detail}`); console.log(`ok   ${what}`); };
 const state = (s, id) => s.nodes.find((n) => n.id === id);
 
+/** Tor for real: it joins the network, and a question through it comes out somewhere else. */
+async function tor() {
+  await startNode('tor');
+  await until('Tor joined its network', (s) => state(s, 'tor').state === 'ok', 4);
+  const ask = async (url) => overTor(url, { signal: AbortSignal.timeout(60_000) });
+  check('a page sees Tor and not this computer', (await (await ask('https://check.torproject.org/api/ip')).json()).IsTor === true);
+  for (const kind of Object.keys(SOURCES)) check(`the versions of ${kind} can be looked up through Tor`, !!(await findLatest(kind, overTor)).version);
+  console.log(`     the leaderboard answers ${(await ask(BOARD)).status} through Tor`);
+}
+
 try {
+  await tor();
+  if (ONLY) { console.log('\nTor is good.'); process.exit(0); }
   for (const id of ['lnd-regtest', 'ord-regtest', 'nostr-relay']) {
     await startNode(id);
     await until(`${id} is up`, (s) => state(s, id).container === 'running' && state(s, id).state !== 'starting', id === 'ord-regtest' ? 60 : 10);

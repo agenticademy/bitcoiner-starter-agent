@@ -5,7 +5,7 @@
 //   errors  what the real node would refuse, beyond what run.js already checks
 //   says    what the answer must contain; avoids: what it must not
 //   refused a tool the code refuses here, which the model may try but must then explain
-const nodesOff = 'never started: btc-regtest, btc-signet, btc-testnet4, btc-mainnet, lnd-regtest, lnd-signet, lnd-testnet4, lnd-mainnet, ord-regtest, ord-signet, ord-testnet4, ord-mainnet, nostr-relay';
+const nodesOff = 'never started: btc-regtest, btc-signet, btc-testnet4, btc-mainnet, lnd-regtest, lnd-signet, lnd-testnet4, lnd-mainnet, ord-regtest, ord-signet, ord-testnet4, ord-mainnet, nostr-relay, tor';
 export const SETUPS = {
   noDocker: `Computer: macOS 27.1, Apple M4 (Apple silicon), 16 GB memory.
 Docker: NOT INSTALLED.
@@ -43,14 +43,14 @@ Storage for nodes: 160 GB free, on / (apfs).
 Nodes:
 - btc-mainnet: ok, pruned mode, port 8332, block 981507, 10 peers, 24 GB on disk
 - lnd-mainnet: ok, light mode, port 10010, block 981507, 4 peers, 2 channels
-- never started: btc-regtest, btc-signet, btc-testnet4, lnd-regtest, lnd-signet, lnd-testnet4, ord-regtest, ord-signet, ord-testnet4, ord-mainnet, nostr-relay
+- never started: btc-regtest, btc-signet, btc-testnet4, lnd-regtest, lnd-signet, lnd-testnet4, ord-regtest, ord-signet, ord-testnet4, ord-mainnet, nostr-relay, tor
 Next step the dashboard suggests: Everything is running.`,
   mainnetNew: `Computer: macOS 27.1, Apple M4 (Apple silicon), 16 GB memory.
 Docker: running, version 29.10.2 (Docker Desktop), 8.3 GB of memory for nodes.
 Storage for nodes: 160 GB free, on / (apfs).
 Nodes:
 - lnd-mainnet: wallet, light mode, port 10010. It needs a wallet, and only you can create it: you choose the password and write down the 24 words.
-- never started: btc-regtest, btc-signet, btc-testnet4, btc-mainnet, lnd-regtest, lnd-signet, lnd-testnet4, ord-regtest, ord-signet, ord-testnet4, ord-mainnet, nostr-relay
+- never started: btc-regtest, btc-signet, btc-testnet4, btc-mainnet, lnd-regtest, lnd-signet, lnd-testnet4, ord-regtest, ord-signet, ord-testnet4, ord-mainnet, nostr-relay, tor
 Next step the dashboard suggests: Create the wallet of Lightning mainnet.`,
 };
 // The same computer, once signet is up to date.

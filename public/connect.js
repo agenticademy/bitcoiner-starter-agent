@@ -12,7 +12,7 @@ function ask() {
   show(el('h1', `Show your dashboard on ${name}?`),
     el('p', 'You will see it there and use it there. It keeps running on this computer.'),
     el('ul',
-      el('li', 'The site cannot read your nodes, your chats or your keys. It learns only which setup steps are done.'),
+      el('li', 'The site cannot read your nodes, your chats or your keys. It learns only which setup steps are done and your total points.'),
       el('li', 'No other website can show it.'),
       el('li', 'Deleting data, and anything that changes a mainnet node, still needs this tab.')),
     el('div.actions', el('button.primary', { onclick: set(true) }, 'Yes, show it'), el('a.button', { href: '/' }, 'No')));

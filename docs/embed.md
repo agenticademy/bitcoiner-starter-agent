@@ -27,8 +27,10 @@ About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest i
 3. Send these headers with the files of the folder. Its scripts have no nonce, so a site-wide policy with nonces must leave this path out.
 
    ```
-   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' http://localhost:2009 https://huggingface.co https://*.huggingface.co https://*.hf.co https://api.anthropic.com https://api.openai.com https://openrouter.ai https://generativelanguage.googleapis.com https://api.elevenlabs.io; frame-src 'self' http://localhost:2009; frame-ancestors 'self'
+   Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; frame-src 'self' http://localhost:2009; frame-ancestors 'self'
    ```
+
+   `connect-src` is that wide because the visitor can connect any MCP server. Without it, leave out `https:` and list the hosts of the models and the voice, and only **Tools** stops working.
 
    `X-Frame-Options`, if any, has to be `SAMEORIGIN`. If the site sends a `Permissions-Policy`, it must allow `loopback-network` and `microphone`.
 4. The page around it needs `frame-src 'self' http://localhost:2009` in its own policy.
@@ -78,14 +80,32 @@ An ElevenLabs voice is an option, on the visitor's own account. With a key, it g
 
 They could also sign in there without a key. For that the site serves `/elevenlabs-client.json`, an [OAuth client metadata document](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) whose `client_id` is its own public address and whose `redirect_uris` has the address of `voice.html` in this folder. ElevenLabs lists this sign-in in its [server metadata](https://api.elevenlabs.io/.well-known/oauth-authorization-server), but does not document it for speech, so the button shows only at the page's address with `#elevenlabs` until a real sign-in has worked (`SIGN_IN_TRIED` in `public/voice.js`).
 
+## Achievements and the leaderboard
+
+Made-up nodes earn nothing, so the practice version only shows what there is to earn, and the real leaderboard. The site serves it at `/api/node-scores`:
+
+- `GET` gives `{ total, players: [{ rank, name, points, best, badges }] }`.
+- `POST` takes one message from a dashboard's own server, `{ v: 1, id, at, do, name, up: [{ id, for }], synced }`, where `do` is `join`, `in` or `leave`, `id` is an Ed25519 public key (base64url), and `for` is seconds. The header `X-Signature` signs the body. It answers `{ board, you }`, or `{ error }` with one of the codes in `src/score.js`. The site does not read the address a message comes from. If the user chose Tor, the dashboard's server sends all of this through it (`src/tor.js`).
+
+The points button can be in the site's bar. Every message goes between the site's page and the frame, on the same origin, and the practice page passes them on to and from the visitor's own dashboard:
+
+- The frame sends `{ from: 'bitcoiner-starter-agent', v: 1, type: 'points', points }` at the start and when it looks again, about once a minute. `points` is the total, 0 in the practice version, or `null` while an older dashboard shows, which keeps its own button.
+- The site answers `{ from: 'agenticademy', type: 'bar' }`, and sends it once when it starts. The dashboard then hides its own button.
+- `{ from: 'agenticademy', type: 'points' }` opens the points and the leaderboard.
+
+The site counts the points itself with a copy of `src/score-rules.js`. `BITCOINER_BOARD` points a dashboard to another address, to develop that side.
+
 ## How the practice version works
 
 It is the same page and the same agent, in one bundle for the browser: `public/`, the LangGraph.js graph, its tools, its approvals and its lists of what is allowed. Only what Node.js and Docker would give is replaced, by the made-up nodes in `practice/`.
 
 - **Nothing real goes in.** It refuses mainnet, real addresses, invoices and seed words. It cannot connect a node.
 - **No model at first.** `practice/phrases.js` understands a few set requests, in English and Spanish, and calls the real tools through the real graph. It is not a language model, and says so.
+- **Memory stays in the browser.** The same button as in the real dashboard, kept in `localStorage`, off until they turn it on.
+- **Tools of others.** With a model, the visitor can connect a remote MCP server by its address, as in the real dashboard and with the same yes before every use. The server has to accept calls from web pages (CORS), and many do not. The list stays in `localStorage`, a token in `sessionStorage`.
+- **WebMCP.** The page offers two tools to an AI agent of the browser, `get_node_status` and `ask_node_agent`. The page around a frame of the same origin sees them too. The dashboard inside the site (`/embed`) offers none.
 - **A model, if they ask.** The same three ways as in the real dashboard:
-  - A free one: Qwen3.5 4B, 2.7 GB, runs on their graphics card with [wllama](https://github.com/ngxson/wllama). The page says the size before it downloads. No key, no server and no cost.
+  - A free one: Qwen3.5 4B, 2.7 GB, runs on their graphics card with [wllama](https://github.com/ngxson/wllama). The page says the size before it downloads. If the browser has no room for the file, as in a private window, the page says so and can keep it in memory for that visit. No key, no server and no cost.
   - Their API key: Anthropic, OpenAI, OpenRouter or Google Gemini. It goes from their browser straight to the provider, and `sessionStorage` keeps it until they close the tab. The scripts of the site's own origin could read it there, so serve no others.
   - Their coding tool: it cannot reach a web page, so this one explains itself and leads to the installation.
 
@@ -93,9 +113,9 @@ It is the same page and the same agent, in one bundle for the browser: `public/`
 
 It asks `http://localhost:2009` for one picture, without being able to read the answer. Chrome, Edge and Firefox ask the visitor first if the site may reach apps on this device. If something answers, it shows `http://localhost:2009/embed` in a frame. That page asks for an approval, once per computer, in the dashboard's own tab. Then it covers the practice version. **Stop**, at the bottom of the dashboard, takes the approval back.
 
-**Why a frame.** The other way, a page of the site calling the dashboard's API, would hand every answer of the nodes, every chat and every action to the site's own scripts. In a frame, the browser itself keeps the site out: it cannot read the dashboard, call its server or press its buttons. The site learns only which steps of the setup are done: `{ from: 'bitcoiner-starter-agent', v: 1, state: 'ready', done: { docker, bitcoin, blocks, lightning, model } }`, or `state: 'needs-approval'`.
+**Why a frame.** The other way, a page of the site calling the dashboard's API, would hand every answer of the nodes, every chat and every action to the site's own scripts. In a frame, the browser itself keeps the site out: it cannot read the dashboard, call its server or press its buttons. The site learns only which steps of the setup are done: `{ from: 'bitcoiner-starter-agent', v: 1, state: 'ready', done: { docker, bitcoin, blocks, lightning, model } }`, or `state: 'needs-approval'`. It also gets the total points, for a button in its bar (see [Achievements](#achievements-and-the-leaderboard)).
 
-**What does not work from the site.** Deleting data, approving anything that changes a mainnet node, connecting a node, and every payment button of the mainnet Lightning node. A page around the dashboard could cover it to trick a click, so the server refuses these from the frame, and the page offers **Open in its own tab**.
+**What does not work from the site.** Deleting data, approving anything that changes a mainnet node, connecting a server of tools, using the tools of such a server, and every payment button of the mainnet Lightning node. A page around the dashboard could cover it to trick a click, so the server refuses these from the frame, and the page offers **Open in its own tab**.
 
 ## Tested browsers
 
