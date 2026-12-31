@@ -207,6 +207,8 @@ async function collect() {
       const known = explainFailure(text);
       return { ...base, state: 'error', note: known ? `${known.cause} ${known.fix}` : job?.error || c?.error || text.split('\n').pop().slice(0, 200) };
     }
+    // A mint gives up and tries again while LND is not ready. That is not a problem of the mint.
+    if (borrows(node) && !['ok', 'syncing'].includes(read[node.needs]?.state)) return { ...base, state: 'starting', note: `Waiting for ${node.needs}.` };
     if (c.state === 'restarting') {
       const known = explainFailure(await logs(node.id, 25));
       return { ...base, state: 'error', note: known ? `${known.cause} ${known.fix}` : 'It keeps stopping right after it starts. Its log says why.' };
@@ -215,8 +217,9 @@ async function collect() {
     try { const r = { ...base, ...(await READERS[node.kind](node, read)) }; return { ...r, diskBytes: Math.max(r.diskBytes || 0, base.diskBytes) || undefined }; }
     catch (e) { return { ...base, state: 'attention', note: `It runs but does not answer: ${String(e.message).split('\n').pop().slice(0, 160)}` }; }
   };
-  // Bitcoin first: the others compare their height with it.
-  for (const kinds of [['bitcoin'], Object.keys(KINDS).filter((k) => k !== 'bitcoin')]) {
+  // Bitcoin first: the others compare their height with it. Then what waits for Lightning.
+  const late = ['federation', 'gateway', 'cashu', 'ark'];
+  for (const kinds of [['bitcoin'], Object.keys(KINDS).filter((k) => k !== 'bitcoin' && !late.includes(k)), late]) {
     await Promise.all(NODES.filter((n) => kinds.includes(n.kind)).map(async (n) => { read[n.id] = await readOne(n); }));
   }
   const up1 = NODES.find((n) => cons[n.id]?.state === 'running');
