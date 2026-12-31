@@ -31,7 +31,7 @@ try {
     await startNode('gateway-mainnet').then(() => { throw new Error('it started without a wallet'); }, (e) => console.log('refused:', e.message));
     const { cipher_seed_mnemonic } = await rest(n.restPort, '/v1/genseed');
     await rest(n.restPort, '/v1/initwallet', { wallet_password: randomBytes(16).toString('base64'), cipher_seed_mnemonic });
-    show(await wait('lnd-mainnet', ['ok', 'syncing'], 10));
+    show(await wait('lnd-mainnet', ['ok', 'syncing'], 40));
     await startNode('gateway-mainnet'); show(await wait('gateway-mainnet', ['ok'], 40));
   }
   if (what === 'ark') { await startNode('ark-signet'); await wait('btc-signet', ['ok', 'syncing'], 10); show(await wait('ark-signet', ['ok'], 12)); }
