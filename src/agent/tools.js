@@ -13,10 +13,11 @@ import { NodeError, updateSoftware, updates, changeNode, checkStart, deleteNodeD
 import { buildTransaction, draftSay, draftText } from '../psbt.js';
 import { findSecret, redact } from './secrets.js';
 import { refusal } from '../site.js';
+import { HIDDEN, HIDDEN_AGENT, hidden, isReal, payRisks, startRisks, visible } from '../realmoney.js';
 import { RPC, callMethod, methodOf, readable, riskFor, searchMethods, terminalCommand } from '../rpc/index.js';
 
 const node = z.enum(NODE_IDS).describe('The node id');
-const real = (id) => nodeById(id)?.network === 'mainnet';
+const real = isReal;
 const clip = (v, max = 3500) => { const s = typeof v === 'string' ? v : JSON.stringify(v, null, 1); return s.length > max ? `${s.slice(0, max)}\n... (cut: ${s.length} characters in all)` : s; };
 const size = (g) => (g >= 1000 ? `${(g / 1000).toFixed(1)} TB` : `${g} GB`);
 
@@ -62,7 +63,7 @@ export const TOOLS = [
     name: 'check_setup', label: 'Looking at your computer and nodes', read: true,
     about: 'Everything about this computer now: system, memory, free storage, Docker, and the state of every node (synced, block, peers, problems). Call it before answering about the current state.',
     input: z.object({}),
-    run: async () => brief(await snapshot(0)),
+    run: async () => brief(visible(await snapshot(0))),
   },
   {
     name: 'recommend_nodes', label: 'Working out what fits', read: true,
@@ -82,10 +83,10 @@ export const TOOLS = [
     }),
     async needsYes({ node: id, mode }) {
       const c = await checkStart(id, mode);
-      const news = c.newReal.length > 0;
-      if (!c.problems.length && !news && !c.prunes) return null;
+      const news = c.newReal.length > 0, risks = startRisks(c.list.map((x) => x.node).filter((n) => !c.running.includes(n.id)));
+      if (!c.problems.length && !risks && !c.prunes) return null;
       return {
-        title: `Start ${id}${c.list.length > 1 ? ` and ${c.list[0].node.id}` : ''}?`, danger: c.problems.length > 0 || c.prunes,
+        title: `Start ${id}${c.list.length > 1 ? ` and ${c.list[0].node.id}` : ''}?`, danger: c.problems.length > 0 || c.prunes, ...(risks ? { risks } : {}),
         detail: [`${c.node.modes[c.mode].label}: ${c.node.modes[c.mode].about}.`, c.prunes ? PRUNES : '', news ? `${c.newReal.map((x) => x.node.id).join(' and ')} ${c.newReal.length > 1 ? 'join' : 'joins'} the real Bitcoin network and will use about ${size(c.needGB)}.${c.newReal.some((x) => x.node.kind === 'bitcoin') ? ' The first sync takes from hours to days.' : ''}` : '', ...c.problems].filter(Boolean).join(' '),
       };
     },
@@ -115,7 +116,11 @@ export const TOOLS = [
     name: 'restart_node', label: 'Restarting a node',
     about: 'Stops a node and starts it again. Good when it runs but does not answer.',
     input: z.object({ node }),
-    needsYes: async ({ node: id }) => (real(id) ? { title: `Restart ${id}?`, detail: 'It is off for a few minutes while it saves its data and opens it again.' } : null),
+    async needsYes({ node: id }) {
+      if (!real(id)) return null;
+      const off = (await snapshot()).nodes.find((x) => x.id === id).container !== 'running'; // then this starts it
+      return { title: `Restart ${id}?`, detail: 'It is off for a few minutes while it saves its data and opens it again.', ...(off ? { risks: startRisks([nodeById(id)]) } : {}) };
+    },
     run: async ({ node: id }) => { await restartNode(id); return `Restarting ${id}.`; },
   },
   {
@@ -225,7 +230,11 @@ export const TOOLS = [
       return strange ? `REFUSED: the user never wrote ${strange.length > 90 ? `${strange.slice(0, 90)}...` : strange} in this chat. Ask them for it, and never guess, shorten or correct one.` : null;
     },
     // A coding tool's chat is not here to check, so the user looks at the addresses first.
-    needsYes: async (a, { said, person } = {}) => (said === undefined && !person ? { title: `Build a transaction on ${a.node}?`, detail: `${a.pay.map((p) => `Pays ${p.sats ? `${p.sats.toLocaleString('en-US')} sats` : 'everything'} to ${p.address}.`).join(' ')}${a.change_address ? ` Change goes to ${a.change_address}.` : ''} It is not signed or sent. Say yes only if these addresses are the ones you gave.` } : null),
+    needsYes: async (a, { said, person } = {}) => {
+      const risks = payRisks(nodeById(a.node)), fromTool = said === undefined && !person;
+      return risks || fromTool ? { title: `Build a transaction on ${a.node}?`, detail: `${a.pay.map((p) => `Pays ${p.sats ? `${p.sats.toLocaleString('en-US')} sats` : 'everything'} to ${p.address}.`).join(' ')}${a.change_address ? ` Change goes to ${a.change_address}.` : ''} It is not signed or sent. Say yes only if these addresses are the ones you gave.`,
+        ...(risks ? { risks } : {}), ...(fromTool ? {} : { ownTab: false }) } : null; // unsigned, so it may be built inside the website too
+    },
     run: async (a) => { const t = await buildTransaction(a); return { text: draftText(t), say: draftSay(t) }; },
   },
   {
@@ -293,12 +302,13 @@ export async function prepare(name, raw, { person = false, framed = false, said 
   if (!t) return { error: `There is no tool called ${name}. The tools are: ${TOOLS.map((x) => x.name).join(', ')}.` };
   const parsed = t.input.safeParse(raw || {});
   if (!parsed.success) return { error: `Wrong arguments for ${name}: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}`).join('; ')}` };
+  if (hidden(parsed.data.node)) return { error: person ? HIDDEN : HIDDEN_AGENT };
   if (!person) {
     const secret = findSecret(JSON.stringify(parsed.data)), no = secret ? `REFUSED: the call holds ${secret}. Never handle one. Tell the user to keep it offline.` : t.agentMayNot?.(parsed.data) || (said !== undefined && t.guard?.(parsed.data, said));
     if (no) return { error: no };
   }
   try {
-    const ask = t.needsYes ? await t.needsYes(parsed.data, { said, person }) : null, ownTab = !!ask && (!!ask.danger || !!ask.ownTab || real(parsed.data.node));
+    const ask = t.needsYes ? await t.needsYes(parsed.data, { said, person }) : null, ownTab = !!ask && (ask.ownTab ?? (!!ask.danger || real(parsed.data.node)));
     if (ownTab && framed) return { error: refusal(framed, person), ownTab };
     return { args: parsed.data, ask: ask && { ...ask, ownTab } };
   }

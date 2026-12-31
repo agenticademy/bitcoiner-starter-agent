@@ -9,6 +9,7 @@ import { NODES, nodeById } from './catalog.js';
 import { getComputers, getSecret, setComputer } from './config.js';
 import { ConnectError, canSpend, certOf, connectionOf, cookiePlaces, file, keep, macaroonPlace, placeOf, whoIs, withPort } from './connected.js';
 import { OtherError, PATHS, closeTunnels, hostName, readFiles, runOn } from './other.js';
+import { hidden } from './realmoney.js';
 
 const NETS = ['mainnet', 'testnet4', 'signet', 'regtest'], RPC = { mainnet: 8332, testnet4: 48332, signet: 38332, regtest: 18443 };
 const posix = path.posix;
@@ -180,7 +181,7 @@ async function sorted(found, host, inDocker) {
   const list = await Promise.all(found.sort((a, b) => NODES.findIndex((n) => n.id === a.node) - NODES.findIndex((n) => n.id === b.node)).map(async (f) => {
     const node = nodeById(f.node), now = connectionOf(f.node);
     const same = now && now.url === f.c.url && (now.ssh || null) === host;
-    f.state = inDocker.includes(f.node) ? 'busy' : same ? 'connected' : now && (await answers(node)) ? 'other' : 'free';
+    f.state = inDocker.includes(f.node) ? 'busy' : same ? 'connected' : hidden(f.node) ? 'hidden' : now && (await answers(node)) ? 'other' : 'free';
     return { node: f.node, label: node.label, place: placeOf(f.c), state: f.state, f };
   }));
   for (const l of list) if (l.state === 'free') { if (taken.has(l.node)) l.f.state = l.state = 'twice'; taken.add(l.node); }
@@ -192,7 +193,7 @@ export async function findNodes(where, inDocker = []) {
   forgetFound();
   const list = await sorted(r.found, host, inDocker);
   last = { id: randomUUID(), at: Date.now(), found: r.found };
-  return { id: last.id, host, nodes: list.map(({ f, ...l }) => l), missed: r.missed.map((m) => ({ what: m.what, why: String(m.why).slice(0, 240) })) };
+  return { id: last.id, host, nodes: list.filter((l) => !hidden(l.node)).map(({ f, ...l }) => l), hidden: list.filter((l) => hidden(l.node)).length, missed: r.missed.map((m) => ({ what: m.what, why: String(m.why).slice(0, 240) })) };
 }
 /** Connects every free one of the last search. replace: also those whose card shows another node. */
 export function connectFound(id, replace = false) {

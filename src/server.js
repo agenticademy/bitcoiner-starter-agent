@@ -11,7 +11,7 @@ import { findSecret, secretWarning } from './agent/secrets.js';
 import { ExtraError, addressOf, chooseTools, connectServer, removeServer, restoreServers, serverList } from './agent/extra.js';
 import { prepare, runTool } from './agent/tools.js';
 import { KINDS, NETWORKS, NODES, TUNING, nodeById } from './catalog.js';
-import { getNode, getComputers, getSecret, setSite } from './config.js';
+import { getNode, getComputers, getSecret, setNoRealMoney, setSite } from './config.js';
 import { ConnectError, connectNode, connectionOf, disconnectNode } from './connected.js';
 import { connectFound, connectNew, findNodes, lookAgain, wanted } from './finder.js';
 import { OtherError } from './other.js';
@@ -29,6 +29,7 @@ import { overTor } from './tor.js';
 import { keepOnion, newOnion, onVisitor, onionHost, onionView, turnOnion } from './onion.js';
 import { NodeError, checkUpdates, forget, mustFind, snapshot } from './nodes.js';
 import { ROOT } from './paths.js';
+import { RealMoneyError, hidden, mustAccept, mustShow, payRisks, risksOf, visible } from './realmoney.js';
 import { run } from './run.js';
 import { RPC, callMethod, methodOf, riskFor, terminalCommand } from './rpc/index.js';
 
@@ -70,10 +71,10 @@ class Refused extends Error {}
 class OwnTab extends Error { constructor(where) { super(refusal(where, true)); } }
 
 const GET = {
-  '/api/status': async (q, far) => { const s = await snapshot(), m = modelInfo(); return { ...s, nodes: s.nodes.map((n) => (n.kind === 'tor' ? { ...n, onion: !!onionHost(), far } : n)), next: nextStep(s, { needsModel: !m.active && !m.harness.connected && m.local.phase === 'idle' }), model: m, approvals: pendingApprovals(), version: VERSION }; },
+  '/api/status': async (q, far) => { const s = visible(await snapshot()), m = modelInfo(); return { ...s, nodes: s.nodes.map((n) => (n.kind === 'tor' ? { ...n, onion: !!onionHost(), far } : n)), next: nextStep(s, { needsModel: !m.active && !m.harness.connected && m.local.phase === 'idle' }), model: m, approvals: pendingApprovals(), version: VERSION }; },
   '/api/catalog': async () => ({
     kinds: KINDS, networks: NETWORKS, goals: GOALS, tuning: Object.fromEntries(Object.entries(TUNING).map(([k, { args, ...t }]) => [k, t])),
-    nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, port: n.port, defaultMode: n.defaultMode, needs: n.needs, modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
+    nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, port: n.port, defaultMode: n.defaultMode, needs: n.needs, risks: risksOf(n), modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
   }),
   '/api/plan': async (q) => plan(await snapshot(), { goals: (q.goals || '').split(',').filter(Boolean), extraGB: Number(q.extra) || 0 }),
   '/api/logs': async (q) => { mustFind(q.node); if (connectionOf(q.node)) throw new NodeError('Its log is where that node runs.'); return { text: await logs(q.node, 200) }; },
@@ -89,28 +90,29 @@ const GET = {
   '/api/drafts': async () => ({ drafts: listDrafts() }),
   '/api/memory': async () => memoryView(),
   '/api/memory/chat': async (q) => ({ messages: chatOf(q.id)?.messages || [] }),
-  '/api/score': async () => { counted(await snapshot()); return scoreView(); },
+  '/api/score': async () => { counted(await snapshot()); const v = scoreView(); return { ...v, nodes: v.nodes.filter((n) => !hidden(n.id)) }; },
   '/api/board': async () => board(),
   '/api/activity': async () => ({ recent }),
 };
 
 const POST = {
   // The page's own buttons run the same actions as the agent, with the same questions.
-  '/api/act': async ({ tool, args, yes }, framed) => {
+  '/api/act': async ({ tool, args, yes, accepted }, framed) => {
     const p = await prepare(tool, args, { person: true, framed });
     if (p.ownTab) throw new OwnTab(framed);
     if (p.error) throw new NodeError(p.error);
-    if (p.ask && !yes) return { ask: p.ask };
+    if (p.ask && (!yes || (p.ask.risks && accepted !== true))) return { ask: p.ask };
     const r = await runTool(tool, p.args);
     if (!r.ok) throw new NodeError(r.text.replace(/^It did not work: /, ''));
     return { text: r.text };
   },
   // A person may also run methods that need a yes. Those that touch keys or coins stay in a terminal.
-  '/api/call': async ({ node, method, params = [], yes }, framed) => {
+  '/api/call': async ({ node, method, params = [], yes, accepted }, framed) => {
     const n = mustFind(node);
     if (!methodOf(n.kind, method)) throw new NodeError(`There is no method "${method}".`);
     const risk = riskFor(n.kind, method), list = params.map(String);
     if (risk === 'user' && connectionOf(node)) throw new NodeError('This one can touch keys, coins or files, so run it yourself where that node runs.');
+    if (risk === 'user' && payRisks(n) && accepted !== true) return { risks: payRisks(n) };
     if (risk === 'user') return { terminal: terminalCommand(n, method, list) };
     if (risk === 'change' && framed && n.network === 'mainnet') throw new OwnTab(framed);
     if (risk === 'change' && !yes) return { ask: { title: `Run ${method} on ${node}?`, detail: methodOf(n.kind, method).about } };
@@ -134,7 +136,9 @@ const POST = {
   },
   '/api/find/again': async ({ host, look }) => { lookAgain(host, look); return { computers: getComputers() }; },
   '/api/disconnect': async ({ node }) => { const n = mustFind(node); wanted(node, false); disconnectNode(n); forget(); return { ok: true }; },
-  '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(framed); return { ok: answer(id, !!yes) }; },
+  // The switch at the top of the page. It only hides: a node that runs goes on running.
+  '/api/real-money': async ({ hide }) => { setNoRealMoney(hide === true); broadcast({ type: 'real-money' }); return { hidden: hide === true }; },
+  '/api/approve': async ({ id, yes, accepted }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(framed); return { ok: answer(id, !!yes, accepted === true) }; },
   // The user's yes to showing this dashboard on the site. The framed page can only take it back.
   '/api/site': async ({ allow }, framed) => { if (allow && framed) throw new OwnTab(framed); setSite(!!allow); broadcast({ type: 'site', allowed: !!allow }); return { allowed: !!allow }; },
   // The address for Tor Browser. Only from this computer, where its key is shown.
@@ -216,6 +220,7 @@ async function handle(req, res, far = false) {
   if (req.method === 'GET') {
     if (route === '/api/events') { openSse(res); pages.add(res); sse(res, { type: 'hello' }); newNodes(); const beat = setInterval(() => res.write(': beat\n\n'), 25000); res.on('close', () => { pages.delete(res); clearInterval(beat); }); return undefined; }
     const w = /^\/api\/wallet\/([a-z0-9-]+)\/(activity|invoice|peers)$/.exec(route);
+    mustShow(w?.[1] || url.searchParams.get('node'));
     if (w && connectionOf(w[1])) throw new NodeError('This is a node you connected, and I only look at it.');
     if (w) return json(res, 200, await wallet(w[1], w[2], Object.fromEntries(url.searchParams)));
     if (Object.hasOwn(GET, route)) return json(res, 200, await GET[route](Object.fromEntries(url.searchParams), far));
@@ -230,8 +235,10 @@ async function handle(req, res, far = false) {
     const body = await readBody(req);
     if (route === '/api/chat') return chat(req, res, body, framed);
     const w = /^\/api\/wallet\/([a-z0-9-]+)\/(receive|(?:send|channel)\/(?:preview|confirm))$/.exec(route);
+    mustShow(w?.[1] || body.node);
     if (w && connectionOf(w[1])) throw new NodeError('This is a node you connected, and I only look at it. Pay from its own wallet.');
     if (w && framed && nodeById(w[1])?.network === 'mainnet') throw new OwnTab(framed);
+    if (w && !w[2].endsWith('preview')) mustAccept(nodeById(w[1]), body);
     if (w) return json(res, 200, await wallet(w[1], w[2], body));
     if (Object.hasOwn(POST, route)) return json(res, 200, await POST[route](body, framed));
   }
@@ -263,7 +270,7 @@ const answerTo = (far) => (req, res) => {
   handle(req, res, far).catch((e) => {
     if (res.headersSent) return res.end();
     if (e instanceof OwnTab) return json(res, 409, { error: e.message, ownTab: true });
-    const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError || e instanceof BoardError || e instanceof ExtraError;
+    const known = e instanceof NodeError || e instanceof RealMoneyError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError || e instanceof BoardError || e instanceof ExtraError;
     if (!known && !(e instanceof Refused)) console.error(`${req.method} ${req.url.split('?')[0]}:`, e);
     return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.', ...(e instanceof OtherError && e.command ? { command: e.command } : {}) });
   });

@@ -282,7 +282,7 @@ export async function checkStart(id, wantedMode) {
   if (snap.space.fs === 'exfat') problems.push('Docker keeps its data on an exFAT drive, which can damage node databases. Use a drive formatted as APFS (Mac), ext4 (Linux) or NTFS (Windows).');
   const ramGB = snap.nodes.filter((n) => !['off', 'error'].includes(n.state) && !list.some((x) => x.node.id === n.id)).reduce((s, n) => s + nodeById(n.id).ramGB, 0) + list.reduce((s, x) => s + x.node.ramGB, 0);
   if (snap.docker.memBytes && ramGB > (snap.docker.memBytes / 1e9) * 0.9) problems.push(`With the nodes already running it would want about ${ramGB.toFixed(1)} GB of memory, and Docker has ${gb(snap.docker.memBytes)} GB.`);
-  return { node, mode, list, needGB: Math.round(needGB * 10) / 10, freeGB, leftGB, problems, firstTime: !seen(node).hasData,
+  return { node, mode, list, running: list.map((x) => x.node.id).filter((i) => !['off', 'error'].includes(snap.nodes.find((n) => n.id === i).state)), needGB: Math.round(needGB * 10) / 10, freeGB, leftGB, problems, firstTime: !seen(node).hasData,
     // Nodes that would join mainnet for the first time, and whether old blocks would be deleted.
     newReal: list.filter((x) => x.node.network === 'mainnet' && !seen(x.node).hasData), prunes: mode !== modeOf(node) && mode === 'pruned' && seen(node).hasData };
 }

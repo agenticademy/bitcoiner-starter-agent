@@ -60,6 +60,8 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 **Networks.** Mainnet is real money. Testnet4 and signet are public test networks with free coins. Regtest is a private practice network that lives only on your computer.
 
+**No real money mode.** The switch at the top hides every mainnet node: its card, its mark on the ring and what the agent knows of it. While it is on, nothing on the page and no agent starts, reads or changes one. Mainnet nodes that already run keep running, and the switch says how many. It starts off, and only you can turn it, on the page.
+
 **The cards.** Every node is one line at the side, so you see them all at once. The one the agent works on opens and lights up. Press any other to open it yourself. A **!** marks a node that needs you or has a problem.
 
 **Nodes you already run.** Press **Find my nodes** at the top. It looks for Bitcoin Core, LND, ord and Nostr relays, run natively or in Docker, and **Connect all** puts each on the card of its network. It looks on this computer, or on another one you reach with `ssh`: write it as you do there, like `you@mac-mini.local`. The dashboard only looks at these nodes: it never starts, stops, changes or spends from them, and never publishes to a relay. For LND it takes only `readonly.macaroon`, and refuses one that can spend. For a node it does not find, press **⋯** on its card and **Connect one I already run**. Umbrel and Start9 should work that way, though we have not tried those two. You do not need Docker for any of this. [How it looks](docs/find-nodes.md).
@@ -80,7 +82,7 @@ Images are pinned by their digest, so nobody can swap one behind a version numbe
 
 It has 15 fixed actions: check the setup, recommend nodes, start, stop, restart, change and update nodes, read logs, look up and call RPC methods, build a transaction for you to sign, mine practice blocks, help with Docker, and delete a node's data. It has no shell.
 
-- **It asks first** before it starts a mainnet node for the first time, stops or changes one, deletes data, updates a program, starts something that does not fit, or calls a method that changes a node.
+- **It asks first** before it starts a mainnet node, stops or changes one, deletes data, updates a program, starts something that does not fit, or calls a method that changes a node.
 - **It can build a transaction, and only you can sign it.** Give it an address or a public descriptor (single key, multisig or timelock), where the money goes and how much. It makes a PSBT, the format wallets and hardware signers read, and shows it on a card to check, copy or save. You sign and send it in your own wallet.
 - **It can never** sign or send coins, pay, open or close channels, create or unlock a wallet, or read a key, seed or password. You do that with the buttons on the Lightning card or in your own terminal.
 
@@ -128,6 +130,7 @@ The site does not keep internet addresses, but its host sees them, as any host d
 
 ## Real money
 
+- **Every mainnet node shows its risks first.** It starts, receives, pays or opens a channel only after you tick that you accept them, each time, also when the agent or a coding tool asks. The dashboard's server refuses it without that.
 - `lnd-mainnet` starts with no wallet. The page gives you the command to create it in your terminal. **Write down its 24 words on paper.** Nobody can recover them for you, and no one should ever ask you for them.
 - The Lightning wallets of the test networks are made without a backup, on purpose. Never use them for real coins.
 - LND is beta software. Keep in it only what you can afford to lose, and do not leave a node with open channels off for days.

@@ -19,6 +19,7 @@ import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/
 import * as z from 'zod';
 import { brief } from '../advisor.js';
 import { snapshot } from '../nodes.js';
+import { visible } from '../realmoney.js';
 import { SYSTEM, aboutBlock, withSetup, withoutSetup } from './prompt.js';
 import { EXTRA_NOTE, extraSpecs, prepareAny, runAny, stepOf } from './extra.js';
 import { TOOLS, amountsIn, hintsFor, toolByName } from './tools.js';
@@ -141,7 +142,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
     }
     if (!asks.length) return { decisions: {} };
     // Named here because a browser, where the page on the website runs, forgets the config after an await.
-    return { decisions: context.runWithConfig(config, () => interrupt({ asks })) }; // { [call id]: 'yes' | 'no' }
+    return { decisions: context.runWithConfig(config, () => interrupt({ asks })) }; // { [call id]: 'yes' | 'no' | 'accepted' }, the last one when the risks of real money were accepted too
   }
 
   async function act(state, config) {
@@ -164,7 +165,7 @@ export function buildGraph(getModel, { checkpointer = new MemorySaver(), prepare
         const p = await check(c.name, c.args, { framed: config.configurable?.framed, said: userSaid(state, config) });
         // Things may have changed while the user was deciding, so an unapproved risk still stops here.
         if (p.error) result = { ok: false, text: p.error };
-        else if (p.ask && state.decisions[c.id] !== 'yes') result = { ok: false, text: 'This needs the approval of the user, and they have not given it.' };
+        else if (p.ask && state.decisions[c.id] !== (p.ask.risks ? 'accepted' : 'yes')) result = { ok: false, text: 'This needs the approval of the user, and they have not given it.' };
         else result = await execute(c.name, p.args);
       }
       if (result.ok && !done.has(keyOf(c))) worked(c);
@@ -208,7 +209,7 @@ export async function runTurn(graph, threadId, { text, decisions, setup, about =
         await graph.updateState(config, { messages: last.tool_calls.map((c) => new ToolMessage({ content: 'The user did not answer and wrote something else.', tool_call_id: c.id, name: c.name })), decisions: {} }, 'act');
       }
     }
-    input = { messages: [new HumanMessage(withSetup((setup ?? brief(await snapshot())) + aboutBlock(about) + hintsFor(text), text))], rounds: 0, decisions: {}, corrected: false };
+    input = { messages: [new HumanMessage(withSetup((setup ?? brief(visible(await snapshot()))) + aboutBlock(about) + hintsFor(text), text))], rounds: 0, decisions: {}, corrected: false };
   }
   // Once there is a transaction, words are shown only after their amounts are checked.
   const checked = saidByTools((await graph.getState(config)).values?.messages || []).length > 0;

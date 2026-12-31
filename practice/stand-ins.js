@@ -18,6 +18,9 @@ const secrets = {};
 export const getSecret = (name) => (secrets[name] ??= kept('sessionStorage', `bitcoiner-${name}`));
 export const setSecret = (name, value) => { secrets[name] = value; keep('sessionStorage', `bitcoiner-${name}`, value); };
 export const getSite = () => ({ allowed: false });
+let noReal = kept('localStorage', 'bitcoiner-no-real-money') === '1';
+export const getNoRealMoney = () => noReal;
+export const setNoRealMoney = (on) => { noReal = on === true; keep('localStorage', 'bitcoiner-no-real-money', noReal ? '1' : null); };
 let memory = {}; // for a browser that keeps nothing
 export const getMemory = () => { try { return JSON.parse(localStorage.getItem('bitcoiner-memory')) || {}; } catch { return memory; } };
 export const setMemory = (value) => { memory = value; try { localStorage.setItem('bitcoiner-memory', JSON.stringify(value)); } catch { /* full, or refused */ } };
