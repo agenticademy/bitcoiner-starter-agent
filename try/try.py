@@ -14,7 +14,10 @@ def until(what, f, s):
         try:
             v = f()
             if v: print(f'ok   {what} ({time.time()-t:.0f} s)'); return v
-        except Exception as e: last = e
+        except SystemExit: raise
+        except Exception as e:
+            m = str(e).split('\n')[0][:160].replace(globals().get('address', '-'), '(address)')
+            if m != globals().get('last'): globals()['last'] = m; print('     ', type(e).__name__, m)
         time.sleep(2)
     raise SystemExit(f'FAIL {what}')
 tor = lambda: next(n for n in api('/api/status')['nodes'] if n['id'] == 'tor')
@@ -23,11 +26,10 @@ print(api('/api/model/local', {'id': 'qwen3.5-4b'}))
 until('Tor joined its network', lambda: tor()['state'] == 'ok', 240)
 v = api('/api/onion', {'on': True}); assert v.get('on'), v.get('error')
 address, key = v['address'], v['key']; print('ok   the address is made')
-until('the free model runs', lambda: api('/api/status')['model']['active'], 700)
 
 root = os.path.abspath('tor-browser/Browser'); o = Options(); o.binary_location = root + '/firefox'
 o.add_argument('-headless')
-for k, x in {'torbrowser.settings.quickstart.enabled': True, 'app.update.enabled': False, 'intl.language_notification.shown': True}.items(): o.set_preference(k, x)
+for k, x in {'torbrowser.settings.enabled': True, 'torbrowser.settings.quickstart.enabled': True, 'app.update.enabled': False, 'intl.language_notification.shown': True}.items(): o.set_preference(k, x)
 env = {**os.environ, 'LD_LIBRARY_PATH': f'{root}:{root}/TorBrowser/Tor', 'FONTCONFIG_PATH': f'{root}/fontconfig', 'HOME': root}
 gd = glob.glob(os.environ.get('GECKOWEBDRIVER', '/usr/local/share/gecko_driver') + '/geckodriver*')[0]
 d = webdriver.Firefox(options=o, service=Service(gd, env=env, log_output='shots/gecko.log')); d.set_page_load_timeout(120)
@@ -38,7 +40,12 @@ class chrome:
     def __enter__(s): d.set_context('chrome')
     def __exit__(s, *a): d.set_context('content')
 try:
+    time.sleep(5)
+    with chrome(): print('starts at', d.execute_script("return [gBrowser.currentURI.spec, Services.appinfo.version, typeof TorConnect, Services.prefs.getBoolPref('torbrowser.settings.quickstart.enabled', null)].join(' | ')"))
     def joined():
+        with chrome():
+            st = d.execute_script("try { return JSON.stringify([TorConnect.stageName, TorConnect.enabled]) + (['Start','Offline','ChooseRegion'].includes(TorConnect.stageName) ? (TorConnect.beginBootstrapping(), ' begin') : '') } catch (e) { return String(e) }")
+            if st != globals().get('stage'): globals()['stage'] = st; print('     ', st)
         d.get('https://check.torproject.org/'); return 'Congratulations' in d.page_source
     until('Tor Browser joined the network by itself', joined, 240)
     try: d.get('http://localhost:2009/'); print('localhost in Tor Browser:', d.title)
@@ -61,6 +68,7 @@ try:
         except Exception as e: print('     ', str(e).split('\n')[0][:90].replace(address, '(address)'))
         time.sleep(4); return bool(d.find_elements(By.ID, 'card-tor'))
     until('with the key the dashboard opens', page, 240)
+    until('the free model runs', lambda: api('/api/status')['model']['active'], 700)
     d.set_window_size(1300, 950); time.sleep(6); shot('open')
     print('    ', d.execute_script("return [location.protocol, isSecureContext, document.querySelector('#machine').textContent].join(' | ')"))
     box = d.find_element(By.ID, 'text'); box.send_keys('In one short sentence: what is a Bitcoin node?'); d.find_element(By.ID, 'send').click()
