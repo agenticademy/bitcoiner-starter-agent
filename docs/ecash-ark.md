@@ -57,7 +57,7 @@ The credential goes from LND straight into the volume of the node. The dashboard
 
 ## Privacy
 
-- The gateway, and the practice federation on signet, ask [mempool.space](https://mempool.space) about the chain, so it sees your internet address. The Tor card does not cover this.
+- The gateway, and the practice federation on signet, ask [blockstream.info](https://blockstream.info) about the chain, so it sees your internet address. The Tor card does not cover this.
 - A mainnet gateway is reached through [Iroh](https://www.iroh.computer), which helps two computers find each other. Its relays, and the communities you join, can learn your internet address.
 - Everything else listens on this computer only.
 
