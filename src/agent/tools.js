@@ -12,7 +12,7 @@ import { logs, openDocker } from '../docker.js';
 import { NodeError, updateSoftware, updates, changeNode, checkStart, deleteNodeData, explainFailure, forget, minePractice, modeOf, mustFind, restartNode, snapshot, startNode, stopNode } from '../nodes.js';
 import { buildTransaction, draftSay, draftText } from '../psbt.js';
 import { findSecret, redact } from './secrets.js';
-import { OWN_TAB, OWN_TAB_AGENT } from '../site.js';
+import { refusal } from '../site.js';
 import { RPC, callMethod, methodOf, readable, riskFor, searchMethods, terminalCommand } from '../rpc/index.js';
 
 const node = z.enum(NODE_IDS).describe('The node id');
@@ -286,7 +286,7 @@ export const toolByName = (name) => TOOLS.find((t) => t.name === name);
  * Checks the arguments, and says what approval the call needs: { args, ask } or { error }.
  * person: the user pressed a button on the page. Everything else is a model, with stricter rules.
  * said: all that the user wrote in this conversation, when it is known.
- * framed: it comes from the dashboard shown inside agenticademy.org, see src/site.js.
+ * framed: it comes from the dashboard shown inside agenticademy.org, or 'far' from its .onion address, see src/site.js.
  */
 export async function prepare(name, raw, { person = false, framed = false, said } = {}) {
   const t = toolByName(name);
@@ -299,7 +299,7 @@ export async function prepare(name, raw, { person = false, framed = false, said 
   }
   try {
     const ask = t.needsYes ? await t.needsYes(parsed.data, { said, person }) : null, ownTab = !!ask && (!!ask.danger || !!ask.ownTab || real(parsed.data.node));
-    if (ownTab && framed) return { error: person ? OWN_TAB : OWN_TAB_AGENT, ownTab };
+    if (ownTab && framed) return { error: refusal(framed, person), ownTab };
     return { args: parsed.data, ask: ask && { ...ask, ownTab } };
   }
   catch (e) { return { error: e.message }; }
