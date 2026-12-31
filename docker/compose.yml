@@ -16,7 +16,7 @@ x-bitcoin: &bitcoin
   logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
 x-lnd: &lnd
-  image: ${LND_IMAGE:-lightninglabs/lnd:v0.22.0-beta@sha256:eb31adb18f542bf595e0b6bb8b21c7542efe97ea1b23aea8dc29f16bb8743628}
+  image: ${LND_IMAGE:-lightninglabs/lnd:v0.21.8-beta@sha256:f17b2944b1b76396cccbe58feac469b6cefb5f407557ac77f0880f136fb935f9}
   restart: unless-stopped
   stop_grace_period: 2m
   logging: *logging

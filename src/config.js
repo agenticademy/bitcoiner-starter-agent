@@ -4,7 +4,7 @@ import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DATA } from './paths.js';
 import { NODES, nodeArgs } from './catalog.js';
-import { SOURCES, versionOf } from './versions.js';
+import { SOURCES, freshVersion, versionOf } from './versions.js';
 
 const FILE = path.join(DATA, 'config.json');
 const SECRETS = path.join(DATA, 'secrets.json');
@@ -20,10 +20,22 @@ function write(file, value) {
 
 const config = { nodes: {}, model: null, ...read(FILE, {}) };
 
+/** Dashboards from before a version was noted at the first start ran LND 0.22.0, the only one this repo had
+ *  pinned. A node with data stays on it, see skip in versions.js. Returns the versions to keep. */
+export function keepVersions({ nodes, versions }) {
+  const [version, value] = Object.entries(SOURCES.lightning.skip)[0];
+  const old = !versions?.lightning && NODES.some((n) => n.kind === 'lightning' && nodes[n.id]?.started);
+  return old ? { ...versions, lightning: { version, value } } : versions;
+}
+const kept = keepVersions(config);
+if (kept !== config.versions) { config.versions = kept; write(FILE, config); }
+
 export const getNode = (id) => config.nodes[id] || {};
 /** A newer release than the one this repo pins, chosen on this computer: { version, value }. */
 export const getVersion = (kind) => versionOf(kind, config.versions);
 export function setVersion(kind, { version, value }) { config.versions = { ...config.versions, [kind]: { version, value } }; write(FILE, config); writeEnv(); }
+/** Notes the version a program starts its data with: the newest one known. Returns it. */
+export function startVersion(kind, latest) { const v = freshVersion(kind, config.versions?.[kind], latest); setVersion(kind, v); return v; }
 export const getModel = () => config.model;
 export function setNode(id, patch) {
   config.nodes[id] = { ...getNode(id), ...patch };

@@ -9,6 +9,7 @@ export const getNode = (id) => nodes[id] || {};
 export const setNode = (id, patch) => { nodes[id] = { ...getNode(id), ...patch }; };
 export const getVersion = (kind) => VERSIONS[kind];
 export const setVersion = () => {};
+export const startVersion = getVersion;
 const keep = (store, name, value) => { try { if (value) globalThis[store].setItem(name, value); else globalThis[store].removeItem(name); } catch { /* this browser keeps nothing */ } };
 const kept = (store, name) => { try { return globalThis[store].getItem(name); } catch { return null; } };
 let servers = null; // the MCP servers of the visitor stay in this browser, and a token in this tab
@@ -33,6 +34,7 @@ export const askBitcoin = null, askLnd = null, askRelay = null, askWeb = null, p
 export const SOURCES = {};
 export const findLatest = async () => null;
 export const newer = () => false;
+export const isSkipped = () => false;
 
 // src/system.js
 export const GB = 1e9;
