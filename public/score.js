@@ -112,11 +112,11 @@ function member(pane, you) {
 
 // ---------------------------------------------------------------- sharing: ordinary links to each service's own page, nothing is sent before the user posts
 
-/** Handles only where they exist: both schools are on X under these names. */
+/** The handle only where it exists: the school is on X under this name. */
 export function shareText(s, onX = false) {
-  const schools = onX ? '@agenticademy and @CodeOrangeDevs' : 'Agenticademy and Code Orange';
+  const school = onX ? '@agenticademy' : 'Agenticademy';
   const run = s.best ? ` My longest run is ${plural(s.best, 'day')} without a stop.` : '';
-  return `I run my own nodes and help keep #Bitcoin and its networks up: ${plural(s.points, 'point')} so far.${run} Run yours with ${schools}.`;
+  return `I run my own nodes and help keep #Bitcoin and its networks up: ${plural(s.points, 'point')} so far.${run} Run yours with ${school}.`;
 }
 const q = (o) => new URLSearchParams(o).toString().replace(/\+/g, '%20');
 /** [name, address for a text, needs the text pasted?] */
@@ -132,7 +132,7 @@ export const SERVICES = [
 ];
 function share() {
   const start = shareText(score), text = el('textarea', { rows: 4, value: start, 'aria-label': 'Your post' }), note = el('p.small', { role: 'status' });
-  // Untouched, the text for X gets the two accounts by their names there.
+  // Untouched, the text for X gets the account by its name there.
   const words = (name) => (name === 'X' && text.value === start ? shareText(score, true) : text.value.trim());
   const open = ([name, link, paste]) => async () => {
     window.open(link(words(name)), '_blank', 'noopener');
