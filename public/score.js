@@ -54,7 +54,7 @@ function mine(pane) {
     el('ul.badges', score.achievements.map((a) => el(`li${a.has ? '.has' : ''}`, el('span.medal', { 'aria-hidden': 'true' }, a.has ? '✓' : a.goal || '·'), el('div', el('b', a.name), el('p', a.about),
       !a.has && a.days > 0 && el('p.way', `${a.days} of ${plural(a.goal, 'day')}`)), el('span.hide', a.has ? 'Earned' : 'Not yet')))),
     el('details', el('summary.muted', { style: 'cursor:pointer' }, 'How points work'), el('ul.rules',
-      el('li', 'A node earns its points when it starts, and again after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on a test network. Regtest and Tor earn none.'),
+      el('li', 'A node earns its points when it starts, and again after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on a test network. Regtest, Tor, the practice federation and the mainnet Fedimint gateway earn none.'),
       el('li', 'A Bitcoin node that checks its whole chain, full or pruned, earns 10 more, once for each network.'),
       el('li', 'A stop starts the count of days again. A restart of up to an hour, for an update, does not.'),
       el('li', 'A start pays at most once a day for each node.'),

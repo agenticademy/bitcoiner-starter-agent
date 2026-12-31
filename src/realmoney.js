@@ -16,10 +16,12 @@ const OWN = 'This is free software with no warranty. You alone answer for your m
 const START = {
   bitcoin: 'It joins the real Bitcoin network. Any coins you use with it are real.',
   lightning: 'Its wallet is a hot wallet: the keys are on this computer, so whoever gets into the computer can take the money. Without its 24 words and a channel backup, a broken disk loses it for good. While it is off for days, money in channels is at risk.',
+  gateway: 'It spends from your real Lightning channels. Its ecash is kept by the data of this node: delete that data, or lose this disk, and the ecash is gone unless you wrote down the gateway\'s own seed words.',
   ord: 'It shows inscriptions and runes that strangers wrote on the real chain, and the coins behind them are worth real money.',
 };
 const PAY = {
   bitcoin: 'What this transaction pays is real bitcoin. Once you sign it and send it, it cannot be undone. Check every address and amount on the screen of your own wallet.',
+  gateway: 'Once it joins, this community can ask your gateway to pay real Lightning invoices from your channels, at any time and without asking you.',
   lightning: 'This moves real bitcoin, and a payment cannot be undone. Money in this wallet or its channels can be lost if this computer is broken into, breaks, or stays off for days.',
 };
 const SCAM = 'Use only an amount you can afford to lose. If somebody told you to do this, by message, phone or online, stop: it is probably a scam.';

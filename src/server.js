@@ -17,6 +17,7 @@ import { connectFound, connectNew, findNodes, lookAgain, wanted } from './finder
 import { OtherError } from './other.js';
 import { listDrafts, onDraft } from './psbt.js';
 import { logs } from './docker.js';
+import { forgetExtra, joinCommunity } from './ecash.js';
 import { BoardError, board, join, leave, scoreView, tick, track, useTor, usesTor } from './score.js';
 import { refusal, siteAllowed, sites } from './site.js';
 import { wallet, WalletError } from './lightning.js';
@@ -74,7 +75,7 @@ const GET = {
   '/api/status': async (q, far) => { const s = visible(await snapshot()), m = modelInfo(); return { ...s, nodes: s.nodes.map((n) => (n.kind === 'tor' ? { ...n, onion: !!onionHost(), far } : n)), next: nextStep(s, { needsModel: !m.active && !m.harness.connected && m.local.phase === 'idle' }), model: m, approvals: pendingApprovals(), version: VERSION }; },
   '/api/catalog': async () => ({
     kinds: KINDS, networks: NETWORKS, goals: GOALS, tuning: Object.fromEntries(Object.entries(TUNING).map(([k, { args, ...t }]) => [k, t])),
-    nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, port: n.port, defaultMode: n.defaultMode, needs: n.needs, risks: risksOf(n), modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
+    nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, port: n.port, defaultMode: n.defaultMode, needs: n.needs, with: n.with, risks: risksOf(n), modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
   }),
   '/api/plan': async (q) => plan(await snapshot(), { goals: (q.goals || '').split(',').filter(Boolean), extraGB: Number(q.extra) || 0 }),
   '/api/logs': async (q) => { mustFind(q.node); if (connectionOf(q.node)) throw new NodeError('Its log is where that node runs.'); return { text: await logs(q.node, 200) }; },
@@ -124,8 +125,17 @@ const POST = {
   '/api/connect': async ({ node, ...how }) => {
     if (node === 'tor') throw new NodeError('Tor runs in this dashboard. To use another one, start it with BITCOINER_TOR=host:port.');
     const n = mustFind(node), now = (await snapshot(0)).nodes.find((x) => x.id === node);
+    if (!KINDS[n.kind].own) throw new NodeError(`${KINDS[n.kind].software} runs in this dashboard. One from elsewhere cannot be connected.`);
     if (now.container === 'running') throw new NodeError(`Stop ${node} here first. A card shows one node: the one in this dashboard, or yours.`);
     await connectNode(n, how); forget(); return { ok: true };
+  },
+  // A community asks its gateway to pay with the user's channels, so only a person joins one.
+  '/api/gateway/join': async ({ node, invite, accepted }, framed) => {
+    const n = mustFind(node);
+    if (n.kind !== 'gateway') throw new NodeError('Only a Fedimint gateway joins a community.');
+    if (framed && n.network === 'mainnet') throw new OwnTab(framed);
+    mustAccept(n, { accepted });
+    try { return await joinCommunity(n, invite); } catch (e) { throw new NodeError(e.message); } finally { forgetExtra(node); forget(); }
   },
   // Looks for them, here or on the one computer the user names, and connects what they choose.
   '/api/find': async ({ host }) => findNodes(host, await running()),

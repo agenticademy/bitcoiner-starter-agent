@@ -4,10 +4,11 @@ import { containerName, docker, exec, web } from '../docker.js';
 import { nodeById } from '../catalog.js';
 import { getNode } from '../config.js';
 import { askBitcoin, askLnd, askRelay, askWeb, connectionOf } from '../connected.js';
+import { askExtra, terminalOf } from '../ecash.js';
 import { riskOf } from './risk.js';
 
 const load = (name) => JSON.parse(readFileSync(new URL(`./${name}.json`, import.meta.url), 'utf8'));
-export const RPC = { bitcoin: load('bitcoin'), lightning: load('lightning'), ord: load('ord'), nostr: load('nostr'), tor: load('tor') };
+export const RPC = { bitcoin: load('bitcoin'), lightning: load('lightning'), ord: load('ord'), nostr: load('nostr'), tor: load('tor'), federation: load('federation'), gateway: load('gateway'), cashu: load('cashu'), ark: load('ark') };
 
 export const methodOf = (kind, name) => RPC[kind]?.methods.find((m) => m.name === name);
 export const riskFor = (kind, name) => (kind === 'bitcoin' || kind === 'lightning' ? riskOf(kind, name) : methodOf(kind, name)?.risk || 'user');
@@ -36,7 +37,8 @@ export function terminalCommand(node, method, params = []) {
   if (node.kind === 'lightning') return `docker exec -it ${c} lncli --network=${node.network} ${tail}`;
   if (node.kind === 'nostr') return `docker exec -it -w /app ${c} ./${tail.startsWith('strfry') ? tail : `strfry ${tail}`}`;
   if (node.kind === 'tor') return `docker logs ${c}`;
-  return `curl -H 'Accept: application/json' http://127.0.0.1:${getNode(node.id).port || node.port}/${[method, ...params].join('/')}`;
+  if (terminalOf(node)) return `${terminalOf(node)} ${tail}`;
+  return `curl -H 'Accept: application/json' http://127.0.0.1:${getNode(node.id).port || node.port}/${node.kind === 'cashu' ? 'v1/' : ''}${[method, ...params].join('/')}`;
 }
 
 const chainOf = (node) => (node.network === 'mainnet' ? 'main' : node.network);
@@ -86,6 +88,7 @@ export async function callMethod(id, method, params = []) {
     return parse(text);
   }
   if (node.kind === 'tor') return torMethod(id, method);
+  if (node.kind !== 'nostr') { if (riskFor(node.kind, method) !== 'read') throw new Error(`${method} is not for here.`); return askExtra(node, getNode(id).port || node.port, method); }
   if (method === 'relay-info') return relayInfo(node);
   const filter = JSON.stringify(parse(args[0] || '{}'));
   if (!filter.startsWith('{')) throw new Error('The filter must be a JSON object, like {"kinds":[1]}.');
