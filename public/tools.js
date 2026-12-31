@@ -26,7 +26,7 @@ function draw(d) {
       el('h3', 'Give it more tools'), el('p', 'Connect a remote MCP server by its address. The agent asks you before each use, and shows what it sends.'),
       el('div', { style: 'grid-column:1/-1;display:grid;gap:10px;margin-top:8px' }, el('label.field', 'Address of the MCP server', address), el('label.field', 'Access token', token), spot, el('div.end', add))),
     el('p.muted.small', `Connect only servers you trust: I cannot check what they do. ${practice ? 'A token stays in this tab until you close it.' : 'A token is saved in data/secrets.json, which only your user can read, and goes only to its server.'}`),
-    el('p.muted.small', practice ? 'It also works the other way: an AI agent in this browser that supports WebMCP can ask this agent and see how the practice nodes are.' : ['It also works the other way: ', el('button.quiet', { style: 'padding:0;font-size:inherit;text-decoration:underline', onclick: () => { closeDialog(); openModel('tool'); } }, 'connect your coding tool'), ' and it gets the same actions.']));
+    el('p.muted.small', practice ? 'It also works the other way: an AI agent in this browser that supports WebMCP can ask this agent and read which nodes this page shows.' : ['It also works the other way: ', el('button.quiet', { style: 'padding:0;font-size:inherit;text-decoration:underline', onclick: () => { closeDialog(); openModel('tool'); } }, 'connect your coding tool'), ' and it gets the same actions.']));
 }
 function server(s) {
   const spot = el('div'), token = el('input', { type: 'password', autocomplete: 'off', 'aria-label': 'Access token', placeholder: 'Access token' });

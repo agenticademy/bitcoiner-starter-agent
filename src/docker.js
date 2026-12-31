@@ -1,5 +1,5 @@
 // Everything that talks to Docker: finding it, starting Docker Desktop, compose and exec.
-// practice/docker.js stands in for this file on the website, with made-up nodes.
+// practice/docker.js stands in for this file on the website, where no node runs.
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

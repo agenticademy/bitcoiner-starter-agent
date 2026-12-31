@@ -38,7 +38,7 @@ export function initVoice(a) {
     e.preventDefault(); // or the page scrolls
     if (!e.repeat) toggle();
   });
-  // The site around the practice version passes the space bar on while the focus is outside this frame.
+  // The site around this page passes the space bar on while the focus is outside this frame.
   if (practice) addEventListener('message', (e) => { if (e.source === parent && e.origin === location.origin && e.data?.from === 'agenticademy' && e.data.type === 'mic' && !covered()) toggle(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { hearing?.abort(); hush(); } });
   if (Recognition && matchMedia('(hover: hover)').matches) $('#text').placeholder += ', or press space to talk';

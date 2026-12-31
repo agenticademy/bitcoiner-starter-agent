@@ -1,5 +1,5 @@
 // What the agent may remember, if the user turns it on: what they wrote about themselves, and their
-// past conversations. It all stays in data/memory.json (in the practice version, in the browser's
+// past conversations. It all stays in data/memory.json (on the website, in the browser's
 // own storage) and is off until they ask for it. Only the words of the user and the agent's answers are
 // kept, never what the nodes answered in between. A message with a secret is stopped before it gets here.
 import { getMemory, setMemory } from './config.js';

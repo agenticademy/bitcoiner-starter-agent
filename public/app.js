@@ -95,28 +95,28 @@ function card(n) {
     [n.kind === 'lightning' && n.height !== undefined && walletButtons(n),
       n.state === 'starting' || n.state === 'stopping' ? null : run ? act('stop_node', 'Stop') : act('start_node', 'Start'),
       n.id === 'btc-regtest' && n.state === 'ok' && el('button', { onclick: (e) => action('mine_practice_blocks', { count: n.blocks < 101 ? 101 : 1 }, e.currentTarget) }, n.blocks < 101 ? 'Mine 101 blocks' : 'Mine a block'),
-      n.kind === 'ord' && n.height !== undefined && !practice && el('a.button', { href: `http://localhost:${n.port}`, target: '_blank', rel: 'noopener' }, 'Open explorer'),
+      n.kind === 'ord' && n.height !== undefined && el('a.button', { href: `http://localhost:${n.port}`, target: '_blank', rel: 'noopener' }, 'Open explorer'),
       n.state === 'error' && el('button', { onclick: () => talkingAbout(`What is wrong with ${n.id}, and how do I fix it?`) }, 'Ask the agent'),
       menu()]);
 }
 
 // Cards are redrawn only when their data changed, so a click or a text selection survives a refresh.
 const drawn = new Map();
+/** The nodes of a kind as their cards stand: running ones first, in catalog order within each half. */
+const listed = (kind) => status.nodes.filter((n) => n.kind === kind).sort((a, b) => (a.state === 'off') - (b.state === 'off'));
 function drawSide(id) {
   const side = $(`#${id}`);
   for (const kind of SIDES[id]) {
     let group = $(`#group-${kind}`);
     if (!group) { group = el('div.group', { id: `group-${kind}` }, el('h2', INFO[kind], el('span', catalog.kinds[kind].about))); side.append(group); }
-    // Running nodes first, in catalog order within each half.
-    const list = status.nodes.filter((n) => n.kind === kind).sort((a, b) => (a.state === 'off') - (b.state === 'off'));
-    for (const [i, n] of list.entries()) {
+    for (const [i, n] of listed(kind).entries()) {
       const key = JSON.stringify([n.state === 'off' ? { ...n, startedAt: 0 } : { ...n, uptime: 0, tipAge: Math.floor((n.tipAge || 0) / 60) }, i]);
-      const old = $(`#card-${n.id}`);
-      if (drawn.get(n.id) === key && old) continue;
+      const old = $(`#card-${n.id}`), place = () => group.children[i + 1];
+      if (drawn.get(n.id) === key && old) { if (place() !== old) group.insertBefore(old, place()); continue; }
       const fresh = card(n), held = old?.querySelector('.head') === document.activeElement, read = old?.querySelector('.body').scrollTop;
       dress(fresh);
       old?.remove();
-      group.insertBefore(fresh, group.children[i + 1] || null);
+      group.insertBefore(fresh, place() || null);
       if (held) fresh.querySelector('.head').focus({ preventScroll: true });
       if (read) fresh.querySelector('.body').scrollTop = read;
       drawn.set(n.id, key);
@@ -127,18 +127,24 @@ function drawSide(id) {
 // ---------------------------------------------------------------- the ring: one arc per node, colored by its state
 
 function drawRing() {
-  const svg = $('#ring'), list = status.nodes, gap = 5, step = 360 / list.length;
+  const svg = $('#ring'), gap = 5, sides = ['left', 'right'].map((id) => SIDES[id].flatMap(listed)), list = sides.flat();
   const at = (deg, r = 112) => { const a = ((deg - 90) * Math.PI) / 180; return `${(120 + r * Math.cos(a)).toFixed(2)} ${(120 + r * Math.sin(a)).toFixed(2)}`; };
-  if (svg.children.length !== list.length) {
-    svg.replaceChildren(...list.map((n, i) => {
+  const order = list.map((n) => n.id).join();
+  if (svg.dataset.order !== order) {
+    const held = document.activeElement?.parentNode === svg ? document.activeElement.dataset.node : null;
+    svg.dataset.order = order;
+    // Each half follows its column of cards: the first one at the top, the last one at the bottom.
+    svg.replaceChildren(...sides.flatMap((side, right) => side.map((n, i) => {
+      const step = 180 / side.length, from = right ? i * step : 360 - (i + 1) * step;
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      p.setAttribute('d', `M${at(i * step + gap / 2)}A112 112 0 0 1 ${at((i + 1) * step - gap / 2)}`);
+      p.setAttribute('d', `M${at(from + gap / 2)}A112 112 0 0 1 ${at(from + step - gap / 2)}`);
       p.dataset.node = n.id; p.setAttribute('tabindex', '0'); p.setAttribute('role', 'button');
       const title = document.createElementNS('http://www.w3.org/2000/svg', 'title'); p.append(title);
       const go = () => press(n.id, true);
       p.addEventListener('click', go); p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
       return p;
-    }));
+    })));
+    if (held) svg.querySelector(`[data-node="${held}"]`).focus({ preventScroll: true });
   }
   list.forEach((n, i) => { const p = svg.children[i], text = `${n.label}: ${stateText(n)}`; p.setAttribute('class', `s-${n.state}${p.classList.contains('lit') ? ' lit' : ''}`); p.setAttribute('aria-label', text); p.firstChild.textContent = text; });
 }
@@ -147,7 +153,7 @@ function drawRing() {
 
 function drawTop() {
   const { system: s, docker: d, space } = status;
-  if (practice) { $('#machine').textContent = 'Practice version: made-up nodes and coins'; practice.guide.top($('#gauges')); return; }
+  if (practice) { $('#machine').textContent = 'Your nodes run on your own computer'; practice.guide.top($('#gauges')); return; }
   $('#machine').textContent = `${s.system}, ${s.chip}, ${Math.round(s.memBytes / 2 ** 30)} GB memory`;
   const gauge = (name, value, used, color) => el('div.gauge', { style: `--c:${color}` }, el('div', name, ' ', el('b', value)), el('div.bar', el('i', { style: `width:${Math.round(used * 100)}%` })));
   const total = space.dockerLimit && space.limitedBy === 'docker' ? space.dockerLimit : space.hostTotal;
@@ -197,7 +203,7 @@ export async function action(tool, args, button) {
     refresh();
     return r.text;
   } catch (e) {
-    if (e.install) { openDialog('Only in your own dashboard', [el('p', e.message), el('div.end', el('button', { onclick: closeDialog }, 'Not now'), el('button.primary', { onclick: () => { closeDialog(); practice.guide.start(); } }, 'Set it up on my computer'))]); return null; }
+    if (e.install) { openDialog('On your own computer', [el('p', e.message), el('div.end', el('button', { onclick: closeDialog }, 'Not now'), el('button.primary', { onclick: () => { closeDialog(); practice.guide.start(); } }, 'Set it up on my computer'))]); return null; }
     openDialog(e.ownTab ? 'One more step' : 'That did not work', [alertBox(e), !e.ownTab && el('div.end', el('button', { onclick: () => { closeDialog(); talkingAbout(`I tried ${tool.replace(/_/g, ' ')}${args.node ? ` on ${args.node}` : ''} and got: ${e.message}`); } }, 'Ask the agent'))]);
     return null;
   }
@@ -213,6 +219,7 @@ function confirm(ask) {
 }
 
 function startFlow(n, button) {
+  if (practice) { practice.guide.start(n.label); return; }
   if (status.docker.state !== 'running') { openDialog('Docker comes first', [el('p', status.next.text || 'Every node runs in Docker, and Docker is not running yet.'), el('p.muted', `Follow the step "${status.next.title}" in the center of the page.`)]); return; }
   const def = catalog.nodes.find((x) => x.id === n.id), modes = Object.entries(def.modes);
   if (n.hasData || modes.length === 1) { action('start_node', { node: n.id }, button); return; }
@@ -226,6 +233,7 @@ function startFlow(n, button) {
 }
 
 function options(n) {
+  if (practice) { methods(n); return; } // its log and its settings are in their own dashboard
   const def = catalog.nodes.find((x) => x.id === n.id), spot = el('div'), rows = [];
   const change = (setting, value, b) => busy(b, 'Saving', async () => { closeDialog(); await action('change_node', { node: n.id, setting, value }); }, spot);
   const field = (name, input, setting) => el('div.end', { style: 'justify-content:stretch;align-items:end;flex-wrap:nowrap' }, el('label.field', { style: 'flex:1' }, name, input), el('button', { onclick: (e) => change(setting, input.value, e.currentTarget) }, 'Save'));
@@ -235,7 +243,7 @@ function options(n) {
   openDialog(n.label, [
     el('div.actions', el('button', { onclick: () => showLog(n) }, 'Read its log'), el('button', { onclick: () => methods(n) }, 'Methods'),
       n.container === 'running' && el('button', { onclick: () => { closeDialog(); action('restart_node', { node: n.id }); } }, 'Restart'),
-      n.state === 'off' && !practice && n.kind !== 'tor' && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
+      n.state === 'off' && n.kind !== 'tor' && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
       n.hasData && el('button', { onclick: () => { closeDialog(); action('delete_node_data', { node: n.id }); } }, 'Delete its data')),
     ...rows, el('p.muted.small', `Service ${n.id} in docker/compose.yml. A running node restarts to use a new setting.`), spot]);
 }

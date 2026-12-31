@@ -5,7 +5,7 @@ import { askFromOutside } from './agent.js';
 import { api } from './ui.js';
 import { framed, practice } from './site.js';
 
-const about = practice ? 'a practice version with made-up nodes and coins' : 'the user\'s own nodes, on this computer';
+const about = practice ? 'on a website, where no node runs: it explains how to set up real ones' : 'the user\'s own nodes, on this computer';
 const TOOLS = [
   {
     name: 'get_node_status', description: `The state of every Bitcoin, Lightning, ord and Nostr node in this dashboard (${about}): running or off, block height and sync progress.`,

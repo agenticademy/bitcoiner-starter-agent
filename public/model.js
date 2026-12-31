@@ -14,7 +14,7 @@ export function updateModel(m) {
   $('#model-label').textContent = working() ? { downloading: `Downloading${pct}`, checking: 'Checking the file', loading: 'Starting the model' }[l.phase]
     : info.active ? info.active.model : info.harness.connected ? `${info.harness.name} connected` : 'Add a model';
   redrawLocal?.();
-  // A download that paused or ended changes what each model's button offers.
+  // A download that ended changes what each model's button offers.
   if (redrawLocal && was && !working()) api('/api/models').then((d) => { data = d; redrawLocal?.(true); }, () => {});
 }
 
@@ -44,9 +44,9 @@ function draw() {
 
 let harness = 'claude-code';
 function toolPane(pane) {
-  if (practice) { // a tool on the visitor's computer cannot reach nodes that live inside a web page
+  if (practice) { // a tool on the visitor's computer cannot reach a web page
     pane.replaceChildren(el('p', 'Claude Code, Cursor, Codex and OpenCode connect to the dashboard on your computer. It gives you the command or link to paste. You talk to your tool in its own window, it runs your nodes, and the dashboard asks for your yes on risky steps.'),
-      el('p.muted', 'This practice version lives inside a web page, where your tool cannot reach it. To try the agent here, use an API key or a free model.'),
+      el('p.muted', 'Your tool connects to your own dashboard, not to this web page. To talk to the agent here, use an API key or a free model.'),
       el('div.end', el('button.primary', { onclick: () => { closeDialog(); practice.guide.start(); } }, 'Set it up on my computer')));
     return;
   }
@@ -89,6 +89,11 @@ function keyPane(pane) {
 
 // ---------------------------------------------------------------- a free model from Hugging Face
 
+/** A model file that is already on this computer, from another browser. */
+function pick(m) {
+  const input = el('input', { type: 'file', accept: '.gguf', onchange: () => { if (input.files[0]) practice.modelFile(m.id, input.files[0]); } });
+  input.click();
+}
 function freePane(pane) {
   let shown = '';
   redrawLocal = (again) => {
@@ -99,7 +104,8 @@ function freePane(pane) {
       if (l.id === m.id && working()) return [el('button', { onclick: () => api('/api/model/stop', {}) }, l.phase === 'downloading' ? 'Pause' : 'Stop')];
       if (info.active?.id === m.id) return [el('span.muted.small', 'In use')];
       const use = async (e) => { e.currentTarget.disabled = true; await api('/api/model/local', { id: m.id }); };
-      return [el(m.recommended ? 'button.primary' : 'button', { disabled: working() || !o.supported, onclick: use }, m.ready ? 'Use it' : m.partial ? 'Continue download' : m.short ? 'Download for this visit' : 'Download'),
+      return [!m.short && el(m.recommended ? 'button.primary' : 'button', { disabled: working() || !o.supported, onclick: use }, m.ready ? 'Use it' : 'Download'),
+        practice && !m.ready && el(m.short ? 'button.primary' : 'button.quiet', { disabled: working() || !o.supported, onclick: () => pick(m) }, 'Use a file I have'),
         m.ready && el('button.quiet', { onclick: async () => { await api('/api/model/delete', { id: m.id }); openModel('free'); } }, 'Delete file')];
     };
     pane.replaceChildren(...[
@@ -110,8 +116,7 @@ function freePane(pane) {
         el('h3', m.label, m.recommended && el('span.best-tag', 'Best for this computer')),
         el('p', `${m.about} By ${m.maker}. Passed ${m.score} of ${m.of} tests.`),
         el('p', `${bytes(m.bytes)} download, needs about ${m.ramGB} GB of ${practice ? 'graphics ' : ''}memory${m.fits ? '' : m.tight ? ', which is tight here' : ', more than this computer can spare'}. `, el('a', { href: m.licenseUrl, target: '_blank', rel: 'noopener' }, m.license), ', ', el('a', { href: m.page, target: '_blank', rel: 'noopener' }, 'model page'), m.notice && `. ${m.notice}`),
-        m.short && el('p.short', `This window lets a page store ${bytes(m.short.free)}, less than the file. Private windows give little, and so does a full disk. I can keep the model in memory instead. It works the same, but it needs ${bytes(m.bytes)} more memory to start, and closing or reloading the page removes it.`,
-          m.short.onion ? ' At this .onion address the download may go through Tor, which can take an hour or more.' : ' To download it only once, open this page in a normal window.'),
+        m.short && o.supported && el('p.short', `This window has no room to keep the model: it lets a page store ${bytes(m.short.free)}. Private windows give little, and so does a full disk. Open this page in a normal window, and it downloads once. Or download the file there and choose it here. `, copyButton(m.url, 'Copy the file\'s address')),
         el('div.do', button(m)),
         l.id === m.id && working() && el('div', { style: 'grid-column:1/-1;margin-top:6px' }, el('div.bar', el('i', { style: `width:${l.phase === 'downloading' ? pct : 100}%` })), el('p', { style: 'margin-top:5px' }, l.phase === 'downloading' ? `Downloading ${l.what}: ${bytes(l.done)} of ${bytes(l.total)}. You can close this window.` : l.phase === 'checking' ? 'Checking the file against its known fingerprint.' : 'Starting it and testing that it can use tools. The first time can take a minute or two.')))),
       el('p.muted.small', practice ? `The file comes from Hugging Face${o.models.some((m) => m.short) ? '' : ' and is kept by this browser'}.` : 'The model runs with llama.cpp and never leaves this computer. Files are kept in data/models.'),

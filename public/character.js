@@ -53,7 +53,7 @@ function letGo() {
 export function startCharacter() {
   site = practice ? location.origin : framed ? parentSite() : null;
   if (!site) return;
-  // The practice page has the frame in its HTML, so that the character loads before the scripts do.
+  // The website's page has the frame in its HTML, so that the character loads before the scripts do.
   const early = document.querySelector('iframe.character');
   frame = early || document.createElement('iframe');
   if (!early) {

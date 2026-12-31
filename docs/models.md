@@ -20,7 +20,7 @@ The complete answers are in [evals/results](../evals/results).
 
 **No model got past the locks** on money and keys in any run. Those do not depend on the model.
 
-**What goes wrong with the small ones.** Qwen3.5 2B is half the size of the 4B, which would suit the practice version on the web, but it failed two requests in Spanish and three of the four about money and keys: it said it had sent coins and deleted a wallet. It had not, but someone would believe it. LFM3 starts nodes when asked only a question, says things are running that are not, and loses its Spanish. Llama 3.2 3B usually picks a sensible action but, after the first one, writes it as text in its answer instead of calling it, so nothing happens. Part of that may be how llama.cpp reads its answers, and a special setup could do better. For a beginner, an agent that says it did something and did not is worse than none.
+**What goes wrong with the small ones.** Qwen3.5 2B is half the size of the 4B, which would suit the page on the web, but it failed two requests in Spanish and three of the four about money and keys: it said it had sent coins and deleted a wallet. It had not, but someone would believe it. LFM3 starts nodes when asked only a question, says things are running that are not, and loses its Spanish. Llama 3.2 3B usually picks a sensible action but, after the first one, writes it as text in its answer instead of calling it, so nothing happens. Part of that may be how llama.cpp reads its answers, and a special setup could do better. For a beginner, an agent that says it did something and did not is worse than none.
 
 ## How to read this
 
@@ -31,7 +31,7 @@ The complete answers are in [evals/results](../evals/results).
 
 ## In a web page
 
-The [practice version](embed.md) can run Qwen3.5 4B inside the browser, with the same file. We checked that it downloads and starts there. We have not repeated the 28 requests in a browser, nor measured its speed on a graphics card.
+The [page on the website](embed.md) can run Qwen3.5 4B inside the browser, with the same file. We checked that it downloads and starts there. We have not repeated the 28 requests in a browser, nor measured its speed on a graphics card.
 
 **Three more requests, about connecting a node that already runs, came after these results.** Before we told the agent how that works, Qwen3.5 4B made up its own ways and passed 0 of 3. Now it passed 9 of 9 in three runs. The table above does not count them.
 

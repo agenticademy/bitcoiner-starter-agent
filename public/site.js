@@ -1,6 +1,6 @@
 // When agenticademy.org shows this dashboard in a frame: how the page knows, and all it tells the site.
 // The site can ask this page to open its points, and nothing else. See also character.js.
-// The practice version (practice/) runs inside the site and brings its own server: made-up nodes.
+// The website's version (practice/) runs inside the site and brings its own server, with every node off.
 export const practice = globalThis.practice || null;
 export const server = practice || { fetch: (...a) => fetch(...a), events: () => new EventSource('/api/events') };
 export const framed = !practice && window.top !== window.self;
@@ -21,7 +21,7 @@ function send(message) {
   const to = practice ? [location.origin] : location.ancestorOrigins ? [parentSite()].filter(Boolean) : sites;
   for (const origin of to) window.parent.postMessage({ from: 'bitcoiner-starter-agent', v: 1, ...message }, origin);
 }
-/** The total for the button in the site's bar. The practice version stays quiet while it shows the visitor's own dashboard. */
+/** The total for the button in the site's bar. The website's version stays quiet while it shows the visitor's own dashboard. */
 export const tellPoints = (points) => { if (framed || (practice && window.parent !== window && !practice.guide.over())) send({ type: 'points', points }); };
 /** Calls took() once when the site's bar has a button for the points, and open() when someone presses it. */
 export function pointsInBar({ took, open }) {

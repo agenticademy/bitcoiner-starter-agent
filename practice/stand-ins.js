@@ -21,13 +21,12 @@ export const getSite = () => ({ allowed: false });
 let memory = {}; // for a browser that keeps nothing
 export const getMemory = () => { try { return JSON.parse(localStorage.getItem('bitcoiner-memory')) || {}; } catch { return memory; } };
 export const setMemory = (value) => { memory = value; try { localStorage.setItem('bitcoiner-memory', JSON.stringify(value)); } catch { /* full, or refused */ } };
-for (const id of ['btc-regtest', 'lnd-regtest', 'nostr-relay', 'btc-signet']) setNode(id, { started: true });
 
 // src/connected.js: nothing to connect to from a web page
 export const connectionOf = () => null;
 export const askBitcoin = null, askLnd = null, askRelay = null, askWeb = null, placeOf = null;
 
-// src/versions.js: the practice version never looks for updates
+// src/versions.js: the website never looks for updates
 export const SOURCES = {};
 export const findLatest = async () => null;
 export const newer = () => false;
@@ -35,8 +34,8 @@ export const newer = () => false;
 // src/system.js
 export const GB = 1e9;
 export const gb = (bytes) => Math.round((bytes / GB) * 10) / 10;
-export const systemInfo = async () => ({ platform: 'practice', arch: 'practice', system: 'Practice version', chip: 'nothing here is real', cpus: 8, memBytes: 32 * 2 ** 30, drives: [] });
-export const nodeSpace = async () => ({ desktop: true, folder: null, drive: null, fs: null, hostFree: 200e9, hostTotal: 500e9, dockerFree: null, dockerLimit: null, free: 200e9, limitedBy: 'drive' });
+export const systemInfo = async () => ({ platform: 'practice', arch: 'practice', system: 'A web page', chip: 'no nodes here', cpus: 0, memBytes: 0, drives: [] });
+export const nodeSpace = async () => ({ desktop: true, folder: null, drive: null, fs: null, hostFree: null, hostTotal: null, dockerFree: null, dockerLimit: null, free: null, limitedBy: null });
 export const portFree = async () => true;
 export const nextFreePort = async (from) => from;
 

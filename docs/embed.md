@@ -1,6 +1,6 @@
 # The dashboard on agenticademy.org
 
-The page is the dashboard. A visitor finds a practice version that works at once, with made-up nodes and coins. The character at the center takes them through the installation, and when their own dashboard runs, the page shows that one.
+The page is the dashboard. Every node starts off. Start, on any card, and the character at the center take the visitor through the installation, and when their own dashboard runs, the page shows that one, with real nodes.
 
 All of this lives in one folder of plain files that this repo builds. The site only has to serve it.
 
@@ -23,7 +23,7 @@ About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest i
    <iframe src="/some/path/index.html" title="Bitcoin node dashboard" allow="loopback-network; clipboard-write; microphone; autoplay"></iframe>
    ```
 
-   No `sandbox`, and the same origin as the page: the practice version loads the character from that origin.
+   No `sandbox`, and the same origin as the page: the page loads the character from that origin.
 3. Send these headers with the files of the folder. Its scripts have no nonce, so a site-wide policy with nonces must leave this path out.
 
    ```
@@ -41,7 +41,7 @@ About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest i
 
 This repo has no character of its own: in your own tab, the ring is empty. The site may put its character inside it: the page `/embed/bitcoiner-agent`, in a square, transparent frame over the ring at the center, 200 to 240 px wide, or smaller during a chat. Clicks go through it to the agent's button. The ring stays empty until that page says it is ready, so the sooner it sends `ready`, the better: from an inline script right after the drawing, not after a framework has started. The practice page has the frame in its HTML, so the character loads at the same time as the dashboard.
 
-Two pages show it: the practice dashboard, from the site's own origin, and the visitor's own dashboard, from `http://localhost:2009`. So it:
+Two pages show it: the dashboard on the website, from the site's own origin, and the visitor's own dashboard, from `http://localhost:2009`. So it:
 
 - sends `Content-Security-Policy: frame-ancestors 'self' http://localhost:2009`
 - has a transparent background and `<meta name="color-scheme" content="dark">`, or the browser paints it white
@@ -82,36 +82,36 @@ They could also sign in there without a key. For that the site serves `/elevenla
 
 ## Achievements and the leaderboard
 
-Made-up nodes earn nothing, so the practice version only shows what there is to earn, and the real leaderboard. The site serves it at `/api/node-scores`:
+No node runs on the page, so it only shows what there is to earn, and the real leaderboard. The site serves it at `/api/node-scores`:
 
 - `GET` gives `{ total, players: [{ rank, name, points, best, badges }] }`.
 - `POST` takes one message from a dashboard's own server, `{ v: 1, id, at, do, name, up: [{ id, for }], synced }`, where `do` is `join`, `in` or `leave`, `id` is an Ed25519 public key (base64url), and `for` is seconds. The header `X-Signature` signs the body. It answers `{ board, you }`, or `{ error }` with one of the codes in `src/score.js`. The site does not read the address a message comes from. If the user chose Tor, the dashboard's server sends all of this through it (`src/tor.js`).
 
-The points button can be in the site's bar. Every message goes between the site's page and the frame, on the same origin, and the practice page passes them on to and from the visitor's own dashboard:
+The points button can be in the site's bar. Every message goes between the site's page and the frame, on the same origin, and the page passes them on to and from the visitor's own dashboard:
 
-- The frame sends `{ from: 'bitcoiner-starter-agent', v: 1, type: 'points', points }` at the start and when it looks again, about once a minute. `points` is the total, 0 in the practice version, or `null` while an older dashboard shows, which keeps its own button.
+- The frame sends `{ from: 'bitcoiner-starter-agent', v: 1, type: 'points', points }` at the start and when it looks again, about once a minute. `points` is the total, 0 before the visitor's own dashboard shows, or `null` while an older dashboard shows, which keeps its own button.
 - The site answers `{ from: 'agenticademy', type: 'bar' }`, and sends it once when it starts. The dashboard then hides its own button.
 - `{ from: 'agenticademy', type: 'points' }` opens the points and the leaderboard.
 
 The site counts the points itself with a copy of `src/score-rules.js`. `BITCOINER_BOARD` points a dashboard to another address, to develop that side.
 
-## How the practice version works
+## How the page works without a dashboard
 
-It is the same page and the same agent, in one bundle for the browser: `public/`, the LangGraph.js graph, its tools, its approvals and its lists of what is allowed. Only what Node.js and Docker would give is replaced, by the made-up nodes in `practice/`.
+It is the same page and the same agent, in one bundle for the browser: `public/`, the LangGraph.js graph, its approvals and its lists of what is allowed. Only what Node.js and Docker would give is replaced, by the files in `practice/`, where every node is off. Its tools for nodes answer that nodes run on the visitor's own computer.
 
 - **Nothing real goes in.** It refuses mainnet, real addresses, invoices and seed words. It cannot connect a node.
-- **No model at first.** `practice/phrases.js` understands a few set requests, in English and Spanish, and calls the real tools through the real graph. It is not a language model, and says so.
+- **No model at first.** `practice/phrases.js` understands a few set questions, in English and Spanish, and opens the installation. It is not a language model, and says so.
 - **Memory stays in the browser.** The same button as in the real dashboard, kept in `localStorage`, off until they turn it on.
 - **Tools of others.** With a model, the visitor can connect a remote MCP server by its address, as in the real dashboard and with the same yes before every use. The server has to accept calls from web pages (CORS), and many do not. The list stays in `localStorage`, a token in `sessionStorage`.
 - **WebMCP.** The page offers two tools to an AI agent of the browser, `get_node_status` and `ask_node_agent`. The page around a frame of the same origin sees them too. The dashboard inside the site (`/embed`) offers none.
 - **A model, if they ask.** The same three ways as in the real dashboard:
-  - A free one: Qwen3.5 4B, 2.7 GB, runs on their graphics card with [wllama](https://github.com/ngxson/wllama). The page says the size before it downloads. If the browser has no room for the file, as in a private window, the page says so and can keep it in memory for that visit. No key, no server and no cost.
+  - A free one: Qwen3.5 4B, 2.7 GB, runs on their graphics card with [wllama](https://github.com/ngxson/wllama). The page says the size before it downloads. If the browser has no room for the file, as in a private window, the page says so and points to a normal window. A file they already downloaded can be picked from the disk instead. No key, no server and no cost.
   - Their API key: Anthropic, OpenAI, OpenRouter or Google Gemini. It goes from their browser straight to the provider, and `sessionStorage` keeps it until they close the tab. The scripts of the site's own origin could read it there, so serve no others.
   - Their coding tool: it cannot reach a web page, so this one explains itself and leads to the installation.
 
 ## How it finds the visitor's own dashboard
 
-It asks `http://localhost:2009` for one picture, without being able to read the answer. Chrome, Edge and Firefox ask the visitor first if the site may reach apps on this device. If something answers, it shows `http://localhost:2009/embed` in a frame. That page asks for an approval, once per computer, in the dashboard's own tab. Then it covers the practice version. **Stop**, at the bottom of the dashboard, takes the approval back.
+It asks `http://localhost:2009` for one picture, without being able to read the answer. Chrome, Edge and Firefox ask the visitor first if the site may reach apps on this device. If something answers, it shows `http://localhost:2009/embed` in a frame. That page asks for an approval, once per computer, in the dashboard's own tab. Then it covers this page. **Stop**, at the bottom of the dashboard, takes the approval back.
 
 **Why a frame.** The other way, a page of the site calling the dashboard's API, would hand every answer of the nodes, every chat and every action to the site's own scripts. In a frame, the browser itself keeps the site out: it cannot read the dashboard, call its server or press its buttons. The site learns only which steps of the setup are done: `{ from: 'bitcoiner-starter-agent', v: 1, state: 'ready', done: { docker, bitcoin, blocks, lightning, model } }`, or `state: 'needs-approval'`. It also gets the total points, for a button in its bar (see [Achievements](#achievements-and-the-leaderboard)).
 
@@ -119,7 +119,7 @@ It asks `http://localhost:2009` for one picture, without being able to read the 
 
 ## Tested browsers
 
-| Browser | Practice version | The visitor's own dashboard inside the page |
+| Browser | The page | The visitor's own dashboard inside the page |
 |---|---|---|
 | Chrome 159 | Works | Works. Edge uses the same engine and was not tried |
 | Firefox 162 | Works | Works, with its own question to the visitor |
@@ -127,8 +127,8 @@ It asks `http://localhost:2009` for one picture, without being able to read the 
 
 On December 28, 2026, on Linux, with a test copy of the site. The model in the browser was loaded only on a computer with no graphics card, where it is far too slow to use. **Its speed on a real graphics card is not measured.**
 
-On a phone there is only the practice version.
+On a phone, the page explains and answers questions, and nodes wait for a computer.
 
 ## A preview of the site
 
-The dashboard lets only agenticademy.org show it. To allow one more address, start it with `BITCOINER_SITE=https://that-address sh start.sh`, without a slash at the end. The practice version writes that command by itself when it is on another address.
+The dashboard lets only agenticademy.org show it. To allow one more address, start it with `BITCOINER_SITE=https://that-address sh start.sh`, without a slash at the end. The page writes that command by itself when it is on another address.
