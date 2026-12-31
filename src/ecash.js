@@ -96,9 +96,10 @@ export const READ = {
     const over = await exec(node.id, ['cat', '/data/over-cap']);
     if (over.code === 0 && over.out) return { state: 'attention', overCap: Number(over.out), note: `It stopped because it could reach ${Number(over.out).toLocaleString('en-US')} sats, more than your cap. Raise the cap in its options, or move money out of your channels, then restart it.` };
     let info, money;
-    try { [info, money] = await Promise.all([cli(node.id, ['info']), cli(node.id, ['get-balances'])]); } catch { return { state: 'starting', note: 'The gateway is starting.' }; }
-    const list = info.federations || [];
-    if (info.gateway_state !== 'Running') return { state: 'starting', note: `Waiting for ${node.needs}.` };
+    try { info = await cli(node.id, ['info']); } catch { return { state: 'starting', note: 'The gateway is starting.' }; }
+    const list = info.federations || [], waiting = { state: 'starting', note: `Waiting for ${node.needs}. It tries again every minute.` };
+    if (info.gateway_state !== 'Running') return waiting;
+    try { money = await cli(node.id, ['get-balances']); } catch { return waiting; }
     return {
       state: 'ok', name: 'Fedimint gateway', communities: list.map((f) => f.federation_name || 'unnamed'), channelSat: Math.floor(money.lightning_balance_msats / 1000), ecashSat: Math.floor(list.reduce((s, f) => s + f.balance_msat, 0) / 1000),
       note: list.length ? '' : 'It serves nobody yet. Join a community with its invite code.',
@@ -116,7 +117,9 @@ export const READ = {
   },
 };
 const recent = new Map(); // id → { t, value }. Asking a gateway costs it a password check, so not at every look
-export async function readExtra(node, port) {
+export async function readExtra(node, port, base) {
+  // An Ark server answers while its Bitcoin node still syncs, but nobody can use it yet.
+  if (node.kind === 'ark' && base && base.state !== 'ok') return { state: base.state === 'syncing' ? 'syncing' : 'starting', progress: base.progress ?? null, note: `Waiting for ${node.needs}${base.state === 'syncing' ? ' to finish its sync' : ''}.` };
   const had = recent.get(node.id);
   if (had && Date.now() - had.t < 15000) return had.value;
   const value = await READ[node.kind](node, port);

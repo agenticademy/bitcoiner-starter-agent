@@ -139,7 +139,7 @@ async function measure(node) {
   const now = Number(/^(\d+)/.exec(r.out)?.[1]) * 1024, before = getNode(node.id).diskBytes || 0;
   if (now > 0 && (!before || Math.abs(now - before) > Math.max(before * 0.02, 5e6))) setNode(node.id, { diskBytes: now });
 }
-const extra = (node) => readExtra(node, portOf(node)).catch((e) => { if (/fetch failed|aborted|timeout/i.test(e.message)) return { state: 'starting', note: `${KINDS[node.kind].software} is starting.` }; throw e; });
+const extra = (node, all) => readExtra(node, portOf(node), all[node.needs]).catch((e) => { if (/fetch failed|aborted|timeout/i.test(e.message)) return { state: 'starting', note: `${KINDS[node.kind].software} is starting.` }; throw e; });
 const READERS = { bitcoin: readBitcoin, lightning: readLightning, ord: readOrd, nostr: readRelay, tor: readTor, federation: extra, gateway: extra, cashu: extra, ark: extra };
 
 /** Known problems a container's last words point to, in plain language, with the fix when there is one. */
