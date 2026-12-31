@@ -82,6 +82,7 @@ test('all three ways to add a model are there, and an API key works from the pag
   assert.ok(offers.models.length);
   const page = readFileSync(new URL('../public/model.js', import.meta.url), 'utf8');
   assert.doesNotMatch(page, /!practice && el\('div\.tabs'/);
+  assert.match(page, /TABS = \{\n  free: .*'Most private'\],\n  tool: .*\n  key: /); // the private one comes first
   assert.match((await post('/api/model/key', { provider: 'openai' })).error, /Paste your API key/);
 
   const real = globalThis.fetch, asked = [];

@@ -42,9 +42,9 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 | | What it is | Good to know |
 |---|---|---|
+| **A free model** | Downloaded once from Hugging Face, and run here with [llama.cpp](https://github.com/ggml-org/llama.cpp). | The most private: what you write stays here. Free, but slower. Needs a Mac with Apple silicon, Linux, or Windows on an Intel or AMD processor. Only models that pass [our own test](docs/models.md) are offered. |
 | **Your coding tool** | Claude Code, Cursor, Codex, OpenCode or any other MCP client. The page gives you the command or link. | You chat in that tool and it runs the nodes. The dashboard shows what it does and asks you to approve risky steps. |
 | **Your API key** | Anthropic, OpenAI, OpenRouter, Google Gemini, or any OpenAI-compatible server such as Ollama or LM Studio. | You pay your provider. The key stays in `data/secrets.json` on this computer. |
-| **A free model** | Downloaded once from Hugging Face, and run here with [llama.cpp](https://github.com/ggml-org/llama.cpp). | Private and free, but slower. Needs a Mac with Apple silicon, Linux, or Windows on an Intel or AMD processor. Only models that pass [our own test](docs/models.md) are offered. |
 
 ![The three ways to add a model](docs/models.png)
 
