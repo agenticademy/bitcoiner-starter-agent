@@ -84,7 +84,7 @@ const extra = (kind, network, more, mode) => ({
 const cashu = (network, key) => extra('cashu', network, { portUse: 'web', innerPort: 3338, needs: `lnd-${network}`, key, ramGB: 0.1 },
   { mint: { label: 'Practice mint', about: 'gives out ecash for test coins over Lightning, for wallets on this computer', needsNode: true, sizeGB: 0.2 } });
 const federation = (network) => extra('federation', network, { portUse: 'guardian page', innerPort: 8175, ...(network === 'regtest' ? { needs: 'btc-regtest' } : {}), ramGB: 0.3 },
-  { practice: { label: 'Practice community', about: `one guardian on this computer, to try the gateway with${network === 'regtest' ? '' : '. It asks mempool.space about the chain'}`, needsNode: network === 'regtest', sizeGB: 1 } });
+  { practice: { label: 'Practice community', about: `one guardian on this computer, to try the gateway with${network === 'regtest' ? '' : '. It asks blockstream.info about the chain'}`, needsNode: network === 'regtest', sizeGB: 1 } });
 const gateway = (network, key) => extra('gateway', network, { portUse: 'API', innerPort: 8176, needs: `lnd-${network}`, ...(network === 'mainnet' ? {} : { with: [`federation-${network}`] }), key, ramGB: 0.3 }, {
   gateway: { label: network === 'mainnet' ? 'Gateway for real communities' : 'Gateway of the practice community', needsNode: true, sizeGB: 1,
     about: network === 'mainnet' ? 'moves payments between your Lightning channels and the communities you join, and stops above your cap' : 'moves payments between your Lightning node and the practice community' },

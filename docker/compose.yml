@@ -221,7 +221,7 @@ services:
   federation-signet:
     <<: *federation
     environment: {
-      NAME: Practice community, FM_BITCOIN_NETWORK: signet, FM_ESPLORA_URL: "https://mempool.space/signet/api",
+      NAME: Practice community, FM_BITCOIN_NETWORK: signet, FM_ESPLORA_URL: "https://blockstream.info/signet/api",
       FM_ENABLE_IROH: "false", FM_BIND_P2P: "0.0.0.0:8173", FM_P2P_URL: "fedimint://federation-signet:8173",
       FM_BIND_API: "0.0.0.0:8174", FM_API_URL: "ws://federation-signet:8174", FM_BIND_UI: "0.0.0.0:8175" }
     volumes: ["federation-signet:/data", "./fedimint/federation.sh:/run.sh:ro", "./fedimint/cookie.sh:/cookie.sh:ro", "./fedimint/cli.sh:/cli.sh:ro"]
@@ -239,7 +239,7 @@ services:
   gateway-signet:
     <<: *gateway
     environment: {
-      LND_HOST: lnd-signet, FM_GATEWAY_NETWORK: signet, FM_ESPLORA_URL: "https://mempool.space/signet/api",
+      LND_HOST: lnd-signet, FM_GATEWAY_NETWORK: signet, FM_ESPLORA_URL: "https://blockstream.info/signet/api",
       FM_GATEWAY_API_ADDR: "http://gateway-signet:8176" }
     volumes: ["gateway-signet:/data", "./fedimint/gateway.sh:/run.sh:ro", "./fedimint/cookie.sh:/cookie.sh:ro", "./fedimint/cli.sh:/cli.sh:ro"]
     ports: ["127.0.0.1:${GATEWAY_SIGNET_PORT:-8177}:8176"]
@@ -248,7 +248,7 @@ services:
     <<: *gateway
     command: ${GATEWAY_MAINNET_ARGS:---cap 100000}
     environment: {
-      LND_HOST: lnd-mainnet, FM_GATEWAY_NETWORK: bitcoin, FM_ESPLORA_URL: "https://mempool.space/api",
+      LND_HOST: lnd-mainnet, FM_GATEWAY_NETWORK: bitcoin, FM_ESPLORA_URL: "https://blockstream.info/api",
       FM_GATEWAY_IROH_LISTEN_ADDR: "0.0.0.0:8179" }
     volumes: ["gateway-mainnet:/data", "./fedimint/gateway.sh:/run.sh:ro", "./fedimint/cookie.sh:/cookie.sh:ro", "./fedimint/cli.sh:/cli.sh:ro"]
     ports: ["127.0.0.1:${GATEWAY_MAINNET_PORT:-8176}:8176"]
