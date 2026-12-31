@@ -121,7 +121,7 @@ function card(n) {
       n.state === 'wallet' && command(`docker exec -it bitcoiner-${n.id}-1 lncli --network=${n.network} ${n.wallet === 'LOCKED' ? 'unlock' : 'create'}`),
       n.job && !n.job.done && n.job.line && el('p.note.mono', n.job.line)],
     [n.kind === 'lightning' && n.height !== undefined && walletButtons(n),
-      n.state === 'starting' || n.state === 'stopping' ? null : run ? act('stop_node', 'Stop') : act('start_node', 'Start'),
+      n.state === 'stopping' || (n.job && !n.job.done) ? null : run ? act('stop_node', 'Stop') : act('start_node', 'Start'),
       n.id === 'btc-regtest' && n.state === 'ok' && el('button', { onclick: (e) => action('mine_practice_blocks', { count: n.blocks < 101 ? 101 : 1 }, e.currentTarget) }, n.blocks < 101 ? 'Mine 101 blocks' : 'Mine a block'),
       n.kind === 'ord' && n.height !== undefined && el('a.button', { href: `http://localhost:${n.port}`, target: '_blank', rel: 'noopener' }, 'Open explorer'),
       n.kind === 'gateway' && n.state === 'ok' && el('button', { onclick: () => joinDialog(n) }, 'Join a community'),

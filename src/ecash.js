@@ -13,7 +13,6 @@ export const GRANTS = {
 };
 export const borrows = (node) => Object.hasOwn(GRANTS, node.kind);
 const NETWORK = 'bitcoiner_default';
-const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const LEND = `umask 077; mkdir -p /to/lnd; admin=/from/data/chain/bitcoin/$NET/admin.macaroon; echo 'LND did not open its wallet.' > /tmp/why
 for i in $(seq 60); do
@@ -39,12 +38,12 @@ async function lend(node, onLine) {
 /** Makes LND forget the credential of a node. When LND is off it cannot, but the only copy goes away with the node's data. */
 export const takeBack = async (node) => { if (borrows(node)) await exec(node.needs, ['lncli', `--network=${node.network}`, 'deletemacaroonid', String(node.key)], { timeout: 20000 }); };
 
-/** Starts nodes in order. One that borrows from LND waits for it, and a practice gateway joins its federation. */
+/** Starts nodes in order. One that borrows from LND waits for it. */
 export async function bringUp(ids, onLine) {
   const nodes = ids.map(nodeById), plain = nodes.filter((n) => !borrows(n));
   if (plain.length) { const r = await up(plain.map((n) => n.id), onLine); if (r.error) return r; }
   for (const node of nodes.filter(borrows)) {
-    for (const step of [() => lend(node, onLine), () => up([node.id], onLine), () => (node.with ? joinPractice(node, onLine) : {})]) { const r = await step(); if (r.error) return r; }
+    for (const step of [() => lend(node, onLine), () => up([node.id], onLine)]) { const r = await step(); if (r.error) return r; }
   }
   return {};
 }
@@ -56,21 +55,28 @@ function said(r) { try { return String(JSON.parse(r.out).error).slice(0, 300); }
 /** The command line tool inside the container, see docker/fedimint/cli.sh. */
 const cli = async (id, args, timeout = 30000) => json(await exec(id, ['bash', '/cli.sh', ...args], { timeout }));
 
-/** Tries until it works, for what takes a while after a start. */
-async function until(what, minutes = 3) {
-  for (const end = Date.now() + minutes * 60_000; ;) { try { return await what(); } catch (e) { if (Date.now() > end) throw e; } await wait(3000); }
-}
-async function joinPractice(node, onLine) {
+const practice = new Map(); // gateway id → 'joining', 'joined', or why it could not
+/**
+ * A practice gateway joins its federation, and the guardian puts it on its list. It can only once LND followed the
+ * whole chain, which takes a while the first time, so this runs when its card is read and tries again until it works.
+ */
+async function joinPractice(node, list) {
   const [community] = node.with;
-  try {
-    onLine?.('Waiting for the practice community');
-    const invite = await until(async () => { const r = await exec(community, ['cat', '/data/invite-code']); if (r.code !== 0 || !r.out) throw new Error(`${community} is not ready.`); return r.out.trim(); });
-    onLine?.('Joining the practice community');
-    await until(async () => { if (!(await cli(node.id, ['info'])).federations.length) await cli(node.id, ['connect-fed', invite], 90000); });
-    // The wallet inside the federation joins too, and the guardian puts this gateway on its list.
-    await until(async () => json(await exec(community, ['bash', '-c', '[ -e /data/wallet/client.db ] || [ -e /data/joined ] || { bash /cli.sh join "$1" >/dev/null && touch /data/joined; }; bash /cli.sh --our-id 0 --password "$(cat /data/password)" module lnv2 gateways add "$2"', 'join', invite, `http://${node.id}:8176`], { timeout: 60000 })));
-    return {};
-  } catch (e) { return { error: `The gateway runs, but it could not join the practice community: ${e.message}` }; }
+  const r = await exec(community, ['cat', '/data/invite-code']);
+  if (r.code !== 0 || !r.out) throw new Error(`${community} is not ready`);
+  const invite = r.out.trim();
+  if (!list.some((f) => f.config?.invite_code === invite)) await cli(node.id, ['connect-fed', invite], 90000);
+  // The wallet inside the federation joins too.
+  json(await exec(community, ['bash', '-c', '[ -e /data/joined ] || { bash /cli.sh join "$1" >/dev/null && touch /data/joined; }; bash /cli.sh --our-id 0 --password "$(cat /data/password)" module lnv2 gateways add "$2"', 'join', invite, `http://${node.id}:8176`], { timeout: 60000 }));
+}
+/** Starts that in the background. True when it is done. */
+function joinsPractice(node, list) {
+  const now = practice.get(node.id);
+  if (now !== 'joined' && now !== 'joining') {
+    practice.set(node.id, 'joining');
+    joinPractice(node, list).then(() => 'joined', (e) => e.message).then((v) => { if (practice.get(node.id) === 'joining') practice.set(node.id, v); });
+  }
+  return now === 'joined';
 }
 
 const INVITE = /^fed11[02-9ac-hj-np-z]{20,2000}$/;
@@ -100,6 +106,7 @@ export const READ = {
     const list = info.federations || [], waiting = { state: 'starting', note: `Waiting for ${node.needs}. It tries again every minute.` };
     if (info.gateway_state !== 'Running') return waiting;
     try { money = await cli(node.id, ['get-balances']); } catch { return waiting; }
+    if (node.with && !joinsPractice(node, list)) return { state: 'starting', note: 'Joining the practice community.' };
     return {
       state: 'ok', name: 'Fedimint gateway', communities: list.map((f) => f.federation_name || 'unnamed'), channelSat: Math.floor(money.lightning_balance_msats / 1000), ecashSat: Math.floor(list.reduce((s, f) => s + f.balance_msat, 0) / 1000),
       note: list.length ? '' : 'It serves nobody yet. Join a community with its invite code.',
@@ -118,6 +125,7 @@ export const READ = {
 };
 const recent = new Map(); // id → { t, value }. Asking a gateway costs it a password check, so not at every look
 export async function readExtra(node, port, base) {
+  if (node.kind === 'gateway' && base?.state === 'syncing') return { state: 'syncing', progress: base.progress ?? null, note: `Waiting for ${node.needs} to finish its sync.` };
   // An Ark server answers while its Bitcoin node still syncs, but nobody can use it yet.
   if (node.kind === 'ark' && base && base.state !== 'ok') return { state: base.state === 'syncing' ? 'syncing' : 'starting', progress: base.progress ?? null, note: `Waiting for ${node.needs}${base.state === 'syncing' ? ' to finish its sync' : ''}.` };
   const had = recent.get(node.id);
@@ -126,7 +134,7 @@ export async function readExtra(node, port, base) {
   if (value.state === 'ok') recent.set(node.id, { t: Date.now(), value }); else recent.delete(node.id);
   return value;
 }
-export const forgetExtra = (id) => recent.delete(id);
+export const forgetExtra = (id) => { recent.delete(id); practice.delete(id); };
 
 /** Calls one of the methods in src/rpc/<kind>.json that only read. */
 export async function askExtra(node, port, method) {
