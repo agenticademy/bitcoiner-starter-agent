@@ -1,5 +1,5 @@
 // The providers of models and how to talk to them, for the dashboard's server (providers.js) and for
-// the practice version, which runs in a web page (practice/key.js).
+// the page on the website, which runs in a web page (practice/key.js).
 import { ChatAnthropic } from '@langchain/anthropic';
 import { ChatOpenAICompletions } from '@langchain/openai';
 

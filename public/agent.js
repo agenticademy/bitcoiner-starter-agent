@@ -25,7 +25,7 @@ export const threadNow = () => thread;
 
 export function initAgent(d) {
   deps = d;
-  if (practice) text.placeholder = 'Ask the practice agent';
+  if (practice) text.placeholder = 'Ask about running a node';
   agent.addEventListener('click', () => (talks() ? text.focus() : deps.openModel()));
   $('#chat').addEventListener('submit', (e) => { e.preventDefault(); if (sending) { hush(); sending.abort(); } else say(text.value); });
   text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!sending) say(text.value); } });
@@ -41,7 +41,7 @@ export function initAgent(d) {
 }
 const grow = () => { text.style.height = 'auto'; text.style.height = `${Math.min(text.scrollHeight, 130)}px`; };
 
-/** The agent is there to talk to: with a model, or in the practice version, which knows some requests without one. */
+/** The agent is there to talk to: with a model, or on the website, where it knows some questions without one. */
 const talks = () => practice || status?.model.active;
 const MOODS = { '': 'idle', acting: 'working', listening: 'idle' };
 function setMood(name, words) { for (const c of ['thinking', 'acting', 'asking', 'asleep', 'listening']) agent.classList.toggle(c, c === name); mood.textContent = words; show(MOODS[name] || name); }
@@ -60,7 +60,7 @@ export function setAgentStatus(s) {
 function chips() {
   if (log.children.length && talks()) return $('#chips').replaceChildren();
   const list = practice
-    ? [['Check my setup', () => say('Check my setup')], ['Mine 10 blocks', () => say('Mine 10 blocks')], ['What can this computer run?', () => say('What can this computer run?')], ['Explain the test networks', () => say('Explain the test networks')]]
+    ? [['Set up my first node', () => say('Set up my first node')], ['What do I need?', () => say('What do I need?')], ['Explain the test networks', () => say('Explain the test networks')]]
     : status.model.active
     ? [['Check my setup', () => say('Check my setup and tell me how it looks.')], ['What can this computer run?', () => say('What can this computer run, and what should I start first?')], ['Explain the test networks', () => say('Explain the difference between regtest, signet and testnet4.')]]
     : /run\?$/.test(status.next.ask || '') ? [] : [['See what fits this computer', deps.planDialog]];

@@ -1,12 +1,11 @@
 // The Lightning card's buttons. Only a person presses these: the agent cannot reach them.
 import { $, alertBox, api, busy, closeDialog, copyButton, el, num, openDialog, sats, setDialog } from './ui.js';
 import { drawQr } from './qr.js';
-import { practice } from './site.js';
 
 let poll = null;
 const stop = () => { clearInterval(poll); poll = null; };
 const call = (n, action, body) => api(`/api/wallet/${n.id}/${action}`, body);
-const open = (n, title, ...content) => { stop(); openDialog(`${title}, ${n.label}`, [n.network === 'mainnet' ? el('p.warn', 'This is mainnet: real money.') : practice ? el('p.muted.small', 'Practice: made-up coins. Use made-up names, never a real invoice.') : null, ...content.flat()], { closed: stop }); };
+const open = (n, title, ...content) => { stop(); openDialog(`${title}, ${n.label}`, [n.network === 'mainnet' ? el('p.warn', 'This is mainnet: real money.') : null, ...content.flat()], { closed: stop }); };
 
 export const walletButtons = (n) => [el('button.primary', { onclick: () => receive(n) }, 'Receive'), el('button.primary', { onclick: () => send(n) }, 'Send'), el('button', { onclick: () => channel(n) }, 'Open channel'), el('button', { onclick: () => activity(n) }, 'Activity')];
 
@@ -52,7 +51,7 @@ function review(n, p, path, verb, back) {
 }
 
 function send(n, old = {}) {
-  const spot = el('div'), to = el('textarea', { rows: 3, spellcheck: false, value: old.to || (practice ? 'practice-coffee-shop' : '') }), amount = el('input', { type: 'number', min: 1, value: old.amount || '' }), feeLimit = el('input', { type: 'number', min: 0, value: old.feeLimit || '' }), target = speed();
+  const spot = el('div'), to = el('textarea', { rows: 3, spellcheck: false, value: old.to || '' }), amount = el('input', { type: 'number', min: 1, value: old.amount || '' }), feeLimit = el('input', { type: 'number', min: 0, value: old.feeLimit || '' }), target = speed();
   open(n, 'Send', el('label.field', 'To: a Lightning invoice, a Lightning address (name@domain), or an on-chain address', to), el('label.field', 'Amount in sats. Leave it empty if the invoice has one', amount),
     el('details', el('summary.muted.small', { style: 'cursor:pointer' }, 'Fees'), el('div', { style: 'display:grid;gap:10px;margin-top:10px' }, el('label.field', 'Most to pay in Lightning fees, in sats. Empty means 1%', feeLimit), el('label.field', 'On-chain speed', target))),
     el('p.muted.small', `You have ${sats(n.localSat)} in channels and ${sats(n.onchainSat)} on-chain. Nothing is sent until you confirm the next step.`), spot,
@@ -60,7 +59,7 @@ function send(n, old = {}) {
 }
 
 function channel(n, old = {}) {
-  const spot = el('div'), picks = el('div.list'), peer = el('textarea', { rows: 2, spellcheck: false, value: old.peer || (practice ? 'practice-node-alice' : '') }), amount = el('input', { type: 'number', min: 20000, value: old.amount || '' }), priv = el('input', { type: 'checkbox', checked: old.private !== false }), target = speed();
+  const spot = el('div'), picks = el('div.list'), peer = el('textarea', { rows: 2, spellcheck: false, value: old.peer || '' }), amount = el('input', { type: 'number', min: 20000, value: old.amount || '' }), priv = el('input', { type: 'checkbox', checked: old.private !== false }), target = speed();
   open(n, 'Open a channel', el('p.muted', 'A channel locks some of your coins with another node, so you can pay instantly through it. Add coins first with Receive, On-chain, and wait for one confirmation.'),
     el('label.field', 'Node to connect to: its public key, or key@host:port', peer),
     n.network !== 'regtest' && el('div', el('button', { onclick: (e) => busy(e.currentTarget, 'Looking', async () => { const r = await call(n, 'peers'); picks.replaceChildren(...r.peers.map((p) => el('button', { onclick: () => { peer.value = p.key; } }, el('span', p.name || p.key.slice(0, 16)), el('span.muted', `${num(p.channels)} channels, ${(p.capacity / 1e8).toFixed(1)} BTC`)))); }, spot) }, 'Suggest nodes')), picks,

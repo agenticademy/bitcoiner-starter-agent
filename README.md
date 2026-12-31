@@ -29,7 +29,7 @@ You need a Mac (Apple silicon or Intel), Windows 10 or 11, or Linux, and 8 GB of
 
 The first start downloads Node.js if you do not have it (into this folder on Mac and Linux, with winget on Windows) and a few libraries. Keep the terminal window open while you use the dashboard. Closing it closes the dashboard and the agent; your nodes keep running.
 
-**Only want to look first?** `npm ci && npm run practice` builds a practice version into `dist/practice`: the same dashboard and agent inside a web page, with made-up nodes. Any web server can show it.
+**Only want to look first?** `npm ci && npm run practice` builds the page for a website into `dist/practice`: the same dashboard and agent, with every node off. Any web server can show it.
 
 ## The first ten minutes
 
@@ -177,7 +177,7 @@ src/rpc/    every RPC method, and what the agent may do with each
 src/mcp.js  the door for coding tools
 docker/     compose.yml and the ord and relay files
 evals/      the test a model must pass
-practice/   the practice version, built for a web page with esbuild
+practice/   the dashboard for a website, built with esbuild
 ```
 
 The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph with three steps: `think`, `approve` and `act`. Code, not the model, decides what needs your approval, and the graph pauses until you answer.
@@ -185,7 +185,7 @@ The agent is a [LangGraph.js](https://github.com/langchain-ai/langgraphjs) graph
 ```sh
 npm run update-nodes                           # point compose.yml at the newest releases
 npm run smoke                                  # run every node for real, on the practice network and Tor
-npm run practice                               # build the practice version for a web page
+npm run practice                               # build the page for a website
 npm test                                       # the tests, no Docker needed
 npm run eval -- http://127.0.0.1:1234/v1 name  # test a model behind any OpenAI-compatible server
 ```

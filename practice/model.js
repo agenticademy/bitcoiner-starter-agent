@@ -2,9 +2,8 @@
 // (llama.cpp for the web). The file comes from Hugging Face and stays in this browser. No key, no
 // server and no bill. The agent talks to it as to any OpenAI-style server: see answer() below.
 import { MODELS } from '../src/models/catalog.js'; // the same file as in the real dashboard
-import { HeldFile } from './held.js';
 
-let held = null, full = false; // a file kept in memory, for a browser with no room for it
+let full = false; // this browser ran out of room, whatever it says it has
 let engine = null, loading = null, state = { phase: 'idle' }, listener = () => {}, checked = null;
 const set = (s) => { state = s; listener(state); };
 export const localState = () => state;
@@ -14,10 +13,11 @@ export const onLocal = (fn) => { listener = fn; };
 async function problem() {
   if (/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) return 'A phone cannot run these models. Use an API key, or open this page on a computer.';
   const gpu = await navigator.gpu?.requestAdapter().catch(() => null);
-  if (!gpu) return 'This browser cannot use the graphics card, and without it a model takes minutes to answer. Chrome or Edge on a computer usually can.';
+  if (!gpu) return 'This browser cannot use the graphics card, and without it a model takes minutes to answer. Chrome or Edge on a computer usually can. Tor Browser cannot: there, set up your own dashboard and open it in another browser, and the model runs on your computer.';
   if (gpu.info?.isFallbackAdapter) return 'This computer has no graphics card the browser can use, and without one a model takes minutes to answer.';
   return null;
 }
+const NO_ROOM = 'This window has no room for the model. Download it with another browser, using the link below, and then press "Use a file I have" here.';
 /** How much this browser still lets the page keep, and how much it keeps already. Private windows get little, whatever the disk has. */
 async function space() {
   try { const e = await navigator.storage.estimate(); return { free: e.quota - e.usage, used: e.usage }; } catch { return { free: Infinity, used: Infinity }; }
@@ -30,10 +30,9 @@ async function runner() {
   engine.setCompat({ wasm: new URL('parts/wllama-compat.wasm', document.baseURI).href });
   return engine;
 }
-const heldOf = (m) => (held?.url === urlOf(m) ? held : null);
 async function offer(m, memory) {
   const ready = await cached(m), { free, ok } = await room(m);
-  return { ...m, page: `https://huggingface.co/${m.repo}`, fits: !memory || memory >= 8, tight: false, ready, partial: !!heldOf(m)?.size, short: ready || ok ? null : { free: Math.max(0, free), onion: globalThis.location?.hostname.endsWith('.onion') } };
+  return { ...m, page: `https://huggingface.co/${m.repo}`, url: urlOf(m), fits: !memory || memory >= 8, tight: false, ready, short: ready || ok ? null : { free: Math.max(0, free) } };
 }
 export async function offers() {
   const why = globalThis.PRACTICE_ANY_GPU ? null : (checked ??= await problem() || ''), memory = navigator.deviceMemory || 0; // Chrome says at most 8, others nothing
@@ -49,27 +48,23 @@ async function cached(m) { try { return (await space()).used >= m.bytes && (awai
 export function stopLocal() { loading?.abort(); }
 export async function removeLocal(id) {
   const m = MODELS.find((x) => x.id === id);
-  if (heldOf(m)) held = null;
   await (await engine?.modelManager.getModels())?.find((x) => x.url === urlOf(m))?.remove();
 }
 
-/** Downloads a model (once), starts it and returns { info, chat } for the agent. */
-export async function connectLocal(id) {
-  const m = MODELS.find((x) => x.id === id), ctl = loading = new AbortController();
-  set({ phase: 'downloading', id, what: 'the model', done: 0, total: m.bytes });
+/** Downloads a model (once), or takes the file the visitor already has, starts it and returns { info, chat } for the agent. */
+export async function connectLocal(id, file = null) {
+  const m = MODELS.find((x) => x.id === id);
+  if (file && file.size !== m.bytes) { set({ phase: 'error', id, error: `That is not the file I need, or its download did not finish. It is called ${m.file} and has ${m.bytes.toLocaleString('en-US')} bytes.` }); return null; }
+  const ctl = loading = new AbortController();
+  set(file ? { phase: 'loading', id } : { phase: 'downloading', id, what: 'the model', done: 0, total: m.bytes });
   try {
     await runner();
     if (engine.isModelLoaded()) await engine.exit();
-    const how = { n_ctx: 12288, n_parallel: 1, jinja: true, reasoning: false }, stored = await cached(m);
-    const progress = (loaded, total) => set(loaded < total ? { phase: 'downloading', id, what: 'the model', done: loaded, total } : { phase: 'loading', id });
-    if (stored || (await room(m)).ok) {
-      await engine.loadModelFromUrl(urlOf(m), { ...how, signal: ctl.signal, progressCallback: ({ loaded, total }) => progress(loaded, total) });
-    } else {
-      held = heldOf(m) || new HeldFile(urlOf(m), m.bytes);
-      await held.download(ctl.signal, (loaded) => progress(loaded, m.bytes));
-      set({ phase: 'loading', id });
-      await engine.loadModel([held], how);
-      held = null; // the runner has its own copy now
+    const how = { n_ctx: 12288, n_parallel: 1, jinja: true, reasoning: false }, stored = !file && await cached(m);
+    if (file) await engine.loadModel([file], how); // read from the disk as it goes: no download and no copy
+    else {
+      if (!stored && !(await room(m)).ok) throw new DOMException('no room', 'QuotaExceededError');
+      await engine.loadModelFromUrl(urlOf(m), { ...how, signal: ctl.signal, progressCallback: ({ loaded, total }) => set(loaded < total ? { phase: 'downloading', id, what: 'the model', done: loaded, total } : { phase: 'loading', id }) });
     }
     if (ctl.signal.aborted) throw new Error('stopped');
     set({ phase: 'ready', id });
@@ -77,8 +72,7 @@ export async function connectLocal(id) {
   } catch (e) {
     const noRoom = e.name === 'QuotaExceededError' || /quota|no space/i.test(e.message);
     if (noRoom) { full = true; await engine?.cacheManager.delete(urlOf(m)).catch(() => {}); } // the part it stored is of no use
-    if (/memory|allocation/i.test(`${e.name} ${e.message}`)) held = null;
-    set(ctl.signal.aborted ? { phase: 'idle' } : { phase: 'error', id, error: noRoom ? 'This browser ran out of room for the file. Press Download again and I keep it in memory instead, for this visit.' : /memory|allocation/i.test(`${e.name} ${e.message}`) ? 'There is not enough free memory for it. Close other tabs or programs and try again, or use an API key.' : /fetch|network/i.test(e.message) ? 'The download stopped. Check your connection and press Download again: it goes on where it was.' : `It did not start here: ${e.message}` });
+    set(ctl.signal.aborted ? { phase: 'idle' } : { phase: 'error', id, error: noRoom ? NO_ROOM : /memory|allocation/i.test(`${e.name} ${e.message}`) ? 'There is not enough free memory for it. Close other tabs or programs and try again, or use an API key.' : /fetch|network/i.test(e.message) ? 'The download stopped. Check your connection and press Download again: it goes on where it was.' : `It did not start here: ${e.message}` });
     return null;
   } finally { if (loading === ctl) loading = null; }
 }
