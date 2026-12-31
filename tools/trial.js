@@ -19,7 +19,7 @@ const show = (n) => console.log(JSON.stringify(n));
 try {
   const what = process.argv[2];
   if (what === 'signet') {
-    await startNode('gateway-signet'); show(await wait('gateway-signet', ['ok'], 25)); show(await st('federation-signet')); show(await st('lnd-signet'));
+    await startNode('gateway-signet'); show(await wait('gateway-signet', ['ok'], 30)); show(await st('federation-signet')); show(await st('lnd-signet'));
     await startNode('cashu-signet'); show(await wait('cashu-signet', ['ok'], 5));
     const macs = async () => (await docker(['exec', 'bitcoiner-lnd-signet-1', 'lncli', '--network=signet', 'listmacaroonids'])).out.replace(/\s+/g, '');
     console.log('ids', await macs());

@@ -2,15 +2,10 @@ name: Trial of the ecash and Ark nodes
 on: { push: { branches: [claude/ecash-ark-trial] } }
 permissions: { contents: read }
 jobs:
-  live:
+  diag:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { what: [mainnet, ark] } }
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { what: [web, new, again, old] } }
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: lts/*, cache: npm }
-      - run: npm ci --no-fund --no-audit
-      - run: node tools/trial.js ${{ matrix.what }}
-      - if: always()
-        run: for c in $(docker ps -a --format '{{.Names}}'); do echo "== $c"; docker logs --tail 60 $c 2>&1 | cut -c1-300 | grep -viE 'macaroon|seed|mnemonic|password'; done
+      - run: bash tools/diag.sh ${{ matrix.what }}
