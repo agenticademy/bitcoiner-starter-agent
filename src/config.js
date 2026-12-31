@@ -43,6 +43,10 @@ export function setSite(allowed) { config.site = { allowed, at: new Date().toISO
 export const getOnion = () => config.onion || {};
 export function setOnion(onion) { config.onion = onion; write(FILE, config); }
 
+/** "No real money mode", the switch at the top of the page, see realmoney.js. */
+export const getNoRealMoney = () => config.noRealMoney === true;
+export function setNoRealMoney(on) { config.noRealMoney = on === true; write(FILE, config); }
+
 /** Other computers where the dashboard looks for new nodes by itself: { "ana@mini": { not: [ids the user took off] } }. */
 export const getComputers = () => config.computers || {};
 export function setComputer(host, value) { config.computers = { ...getComputers(), [host]: value }; write(FILE, config); }

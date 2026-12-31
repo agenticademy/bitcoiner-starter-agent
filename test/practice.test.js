@@ -100,3 +100,10 @@ test('a server of tools has the same rules on the page', async () => {
   assert.match((await post('/api/tools/connect', { url: 'http://example.com/mcp' })).error, /https:\/\//);
   const { own, servers } = await get('/api/tools'); assert.equal(own, 15); assert.deepEqual(servers, []);
 });
+test('no real money mode works on the website too', async () => {
+  const kept = new Map(); globalThis.localStorage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
+  assert.ok((await get('/api/catalog')).nodes.find((n) => n.id === 'btc-mainnet').risks.start.length);
+  await post('/api/real-money', { hide: true });
+  const s = await get('/api/status'); assert.equal(s.noRealMoney, true); assert.ok(!s.nodes.some((n) => n.network === 'mainnet'));
+  await post('/api/real-money', { hide: false }); assert.equal((await get('/api/status')).nodes.length, 14);
+});

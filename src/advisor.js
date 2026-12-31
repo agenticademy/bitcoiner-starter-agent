@@ -2,6 +2,7 @@
 // fit this computer, what to run first, how much storage to add, and what the next step is.
 import { NODES, NETWORKS, modeSizeGB, nodeById } from './catalog.js';
 import { getNode } from './config.js';
+import { hidden } from './realmoney.js';
 import { gb } from './system.js';
 
 // What a person may want, as the nodes that give it, best mode first. A later mode is the smaller
@@ -18,10 +19,11 @@ export const GOALS = {
 const DRIVES_GB = [500, 1000, 2000, 4000, 8000];
 const round = (n) => (n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
 
+const onlyReal = (goal) => GOALS[goal].nodes.some(([id]) => hidden(id)); // out of sight in "No real money mode"
 /** Which nodes to run on this computer for these goals, in order, within its space and memory. */
 export function plan(snap, { goals = [], extraGB = 0 } = {}) {
   const picked = goals.filter((g) => GOALS[g]);
-  const order = picked.length ? picked : ['practice', 'nostr', 'build', 'sovereign', 'ordinals', 'lightning', 'privacy'];
+  const order = (picked.length ? picked : ['practice', 'nostr', 'build', 'sovereign', 'ordinals', 'lightning', 'privacy']).filter((g) => !onlyReal(g));
   const free = snap.space.free === null ? null : gb(snap.space.free) + extraGB;
   const total = snap.space.hostTotal ? gb(snap.space.hostTotal) + extraGB : free;
   const reserve = free === null ? 0 : Math.min(Math.max(15, total * 0.08), 100);
@@ -62,14 +64,14 @@ export function plan(snap, { goals = [], extraGB = 0 } = {}) {
   const missing = skip.some((s) => s.because === 'space') || run.some((r) => r.smaller);
   const drive = missing ? DRIVES_GB.find((d) => d * 0.88 >= idealGB) : null;
   return {
-    goals: order, freeGB: free === null ? null : round(free), keepFreeGB: Math.round(reserve), memoryGB: memGB, run, skip,
+    goals: order, hidden: picked.filter(onlyReal).map((g) => GOALS[g].label), freeGB: free === null ? null : round(free), keepFreeGB: Math.round(reserve), memoryGB: memGB, run, skip,
     totalGB: round(run.filter((r) => !r.already).reduce((s, r) => s + r.sizeGB, 0)),
     storage: missing ? { idealGB: Math.round(idealGB), driveGB: drive, advice: driveAdvice(snap, drive, idealGB) } : null,
   };
 }
 
 function driveAdvice(snap, driveGB, idealGB) {
-  const out = [`Everything you asked for, in its fullest mode, takes about ${Math.round(idealGB)} GB. An SSD of ${driveGB >= 1000 ? `${driveGB / 1000} TB` : `${driveGB} GB`} fits it with room to grow (Bitcoin mainnet adds about 7 GB a month). Avoid spinning disks: the first sync would take weeks.`];
+  const out = [`Everything you asked for, in its fullest mode, takes about ${Math.round(idealGB)} GB. An SSD of ${driveGB >= 1000 ? `${driveGB / 1000} TB` : `${driveGB} GB`} fits it with room to grow${hidden('btc-mainnet') ? '' : ' (Bitcoin mainnet adds about 7 GB a month)'}. Avoid spinning disks: the first sync would take weeks.`];
   const other = snap.system.drives.filter((d) => d.external && d.free / 1e9 > idealGB * 1.1).sort((a, b) => b.free - a.free)[0];
   if (other) out.push(`The drive ${other.mount} already has ${Math.round(other.free / 1e9)} GB free.${/exfat|ntfs or exfat|msdos|vfat/.test(other.fs) ? ` It is formatted as ${other.fs}, which is not safe for node databases. Reformat it first (that erases it).` : ''}`);
   if (snap.space.desktop) {
@@ -182,6 +184,7 @@ export function brief(snap, { all = false } = {}) {
     `Docker: ${{ missing: 'NOT INSTALLED', stopped: 'installed but NOT RUNNING', denied: 'running, but this user may not use it', running: `running, version ${d.version}${d.desktop ? ' (Docker Desktop)' : ''}, ${gb(d.memBytes || 0)} GB of memory for nodes` }[d.state]}.`,
     space.free !== null ? `Storage for nodes: ${Math.round(space.free / 1e9)} GB free${space.limitedBy === 'docker' ? " (the limit is Docker's own disk, not the drive)" : ''}, on ${space.drive || space.folder}${space.fs ? ` (${space.fs})` : ''}.` : 'Storage for nodes: unknown.',
     ...s.drives.filter((v) => v.external).map((v) => `Other drive: ${v.mount}, ${Math.round(v.free / 1e9)} GB free of ${Math.round(v.total / 1e9)} GB, ${v.fs}.`),
+    snap.noRealMoney ? 'No real money mode is ON: mainnet nodes are hidden and your tools refuse them. Do not offer them. Only the user turns it off, with the switch at the top of the page.' : '',
     'Nodes:', ...on.map((n) => `- ${nodeLine(n)}`),
     off.length ? `- never started: ${off.join(', ')}` : '',
     snap.updates?.length ? `New official releases: ${snap.updates.map((u) => `${u.software} ${u.to} (this computer runs ${u.from}; update_software kind ${u.kind})`).join('; ')}.` : '',
@@ -194,6 +197,7 @@ export function planText(p) {
   const here = p.run.filter((r) => r.already), next = p.run.filter((r) => !r.already);
   return [
     `Free space: ${p.freeGB === null ? 'unknown' : size(p.freeGB)}. Keep about ${p.keepFreeGB} GB of it free for the computer.`,
+    p.hidden?.length ? `Left out, because No real money mode is on and only the user can turn it off: ${p.hidden.join(', ')}.` : '',
     here.length ? `Already on this computer: ${here.map((r) => `${r.id} (${GOALS[r.goal].why})`).join(', ')}.` : '',
     next.length ? 'These fit now. Start them in this order:' : 'Nothing more of what they asked for fits now.',
     ...next.map((r, i) => `${i + 1}. ${r.id} in ${r.mode} mode (about ${size(r.sizeGB)}${r.estimate ? ', an estimate' : ''}${r.smaller ? ', the smaller mode, because the full one does not fit' : ''}): ${GOALS[r.goal].why}.`),
