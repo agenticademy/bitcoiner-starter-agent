@@ -5,7 +5,7 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { what: [web, new, again, old] } }
+    strategy: { fail-fast: false, matrix: { what: [web] } }
     steps:
       - uses: actions/checkout@v7
       - run: bash tools/diag.sh ${{ matrix.what }}
