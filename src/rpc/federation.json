@@ -1,0 +1,47 @@
+{
+ "version": "fedimint-cli",
+ "methods": [
+  {
+   "name": "info",
+   "group": "Practice wallet",
+   "usage": "info",
+   "about": "What the practice wallet inside this node holds.",
+   "risk": "read"
+  },
+  {
+   "name": "invite-code",
+   "group": "Federation",
+   "usage": "invite-code",
+   "about": "The code to join this practice community. It works only inside Docker on this computer.",
+   "risk": "read"
+  },
+  {
+   "name": "module walletv2 receive",
+   "group": "Practice wallet",
+   "usage": "module walletv2 receive",
+   "about": "Gives an address. Test coins sent there become ecash after about 6 blocks.",
+   "risk": "user"
+  },
+  {
+   "name": "module lnv2 receive",
+   "group": "Practice wallet",
+   "usage": "module lnv2 receive <amount>, like 1000sat",
+   "about": "Makes a Lightning invoice, paid through the gateway.",
+   "risk": "user"
+  },
+  {
+   "name": "module lnv2 send",
+   "group": "Practice wallet",
+   "usage": "module lnv2 send <invoice>",
+   "about": "Pays a Lightning invoice with ecash, through the gateway.",
+   "risk": "user"
+  },
+  {
+   "name": "print-secret",
+   "group": "Keys",
+   "usage": "print-secret",
+   "about": "Shows the secret key of the practice wallet.",
+   "risk": "user"
+  }
+ ]
+}

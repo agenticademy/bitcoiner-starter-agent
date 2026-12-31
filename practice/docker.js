@@ -6,4 +6,5 @@ export const volumes = async () => new Set();
 export const innerDisk = async () => null;
 export const desktopDisk = () => ({ folder: null, limitBytes: null });
 export const containerName = (service) => `bitcoiner-${service}-1`;
-export const openDocker = nothing, up = nothing, stop = nothing, removeData = nothing, logs = nothing, exec = nothing, docker = nothing, web = nothing;
+export const openDocker = nothing, up = nothing, stop = nothing, removeData = nothing, logs = nothing, exec = nothing, docker = nothing, web = nothing, compose = nothing, why = nothing;
+export const volumeName = (service) => `bitcoiner_${service}`;

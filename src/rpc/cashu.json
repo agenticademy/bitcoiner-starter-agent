@@ -1,0 +1,19 @@
+{
+ "version": "Cashu mint API v1",
+ "methods": [
+  {
+   "name": "info",
+   "group": "Mint",
+   "usage": "info",
+   "about": "What the mint is called, which program and version it runs, and which parts of the Cashu protocol it supports.",
+   "risk": "read"
+  },
+  {
+   "name": "keysets",
+   "group": "Mint",
+   "usage": "keysets",
+   "about": "The sets of public keys the mint signs its ecash with, and which one is in use.",
+   "risk": "read"
+  }
+ ]
+}

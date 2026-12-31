@@ -1,9 +1,10 @@
 // The state of every node, and what can be done with them: start, stop, restart, change, delete.
 import { totalmem } from 'node:os';
-import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, TUNING, hasMode, modeSizeGB, nodeById } from './catalog.js';
+import { KINDS, NETWORKS, NODES, PRUNE_DEFAULT_GB, TUNING, hasMode, modeSizeGB, needsOf, nodeById, tunes } from './catalog.js';
 import { getNode, getVersion, setNode, setVersion } from './config.js';
 import { SOURCES, findLatest, newer } from './versions.js';
-import { containers, dockerState, exec, innerDisk, logs, removeData, stop, up, volumes } from './docker.js';
+import { containers, dockerState, exec, innerDisk, logs, removeData, stop, volumes } from './docker.js';
+import { borrows, bringUp, forgetExtra, readExtra, takeBack } from './ecash.js';
 import { jobs, startJob } from './jobs.js';
 import { connectionOf, placeOf } from './connected.js';
 import { bitcoinCli, lncli, page, relayInfo, torInfo } from './rpc/index.js';
@@ -12,7 +13,8 @@ import { gb, nextFreePort, nodeSpace, portFree, systemInfo } from './system.js';
 export const modeOf = (node) => (hasMode(node, getNode(node.id).mode) ? getNode(node.id).mode : node.defaultMode);
 export const portOf = (node) => getNode(node.id).port || node.port;
 export const sizeOf = (node, mode = modeOf(node)) => modeSizeGB(node, mode, getNode(node.id));
-const needsNode = (node, mode = modeOf(node)) => (node.modes[mode].needsNode ? node.needs : null);
+const needsNode = (node, mode = modeOf(node)) => needsOf(node, mode)[0] || null;
+const leansOn = (id, n) => needsOf(nodeById(n.id), hasMode(nodeById(n.id), n.mode) ? n.mode : undefined).includes(id);
 const json = (r) => { if (r.code !== 0) throw new Error(r.err || r.out || 'no answer'); return JSON.parse(r.out); };
 
 // ---------------------------------------------------------------- reading one node
@@ -128,7 +130,7 @@ export function torState(i) {
   return { ...base, connectedTor: true, state: lost ? 'attention' : 'ok', ...(lost ? { note: 'It lost the Tor network. Check your internet connection.' } : {}) };
 }
 /** How much a node's data takes: measured inside its container, and remembered for when it is off. */
-const DATA_DIRS = { bitcoin: '/home/bitcoin/.bitcoin', lightning: '/root/.lnd', ord: '/data', nostr: '/app/strfry-db', tor: '/var/lib/tor' };
+const DATA_DIRS = { bitcoin: '/home/bitcoin/.bitcoin', lightning: '/root/.lnd', ord: '/data', nostr: '/app/strfry-db', tor: '/var/lib/tor', federation: '/data', gateway: '/data', cashu: '/data', ark: '/data' };
 const measured = new Map(); // id → time of the last measure
 async function measure(node) {
   if (Date.now() - (measured.get(node.id) || 0) < 5 * 60000) return;
@@ -137,7 +139,8 @@ async function measure(node) {
   const now = Number(/^(\d+)/.exec(r.out)?.[1]) * 1024, before = getNode(node.id).diskBytes || 0;
   if (now > 0 && (!before || Math.abs(now - before) > Math.max(before * 0.02, 5e6))) setNode(node.id, { diskBytes: now });
 }
-const READERS = { bitcoin: readBitcoin, lightning: readLightning, ord: readOrd, nostr: readRelay, tor: readTor };
+const extra = (node) => readExtra(node, portOf(node)).catch((e) => { if (/fetch failed|aborted|timeout/i.test(e.message)) return { state: 'starting', note: `${KINDS[node.kind].software} is starting.` }; throw e; });
+const READERS = { bitcoin: readBitcoin, lightning: readLightning, ord: readOrd, nostr: readRelay, tor: readTor, federation: extra, gateway: extra, cashu: extra, ark: extra };
 
 /** Known problems a container's last words point to, in plain language, with the fix when there is one. */
 export function explainFailure(text) {
@@ -150,6 +153,8 @@ export function explainFailure(text) {
     [/index mode was set|unable to create.*neutrino|backend.*(changed|mismatch)/i, 'Its wallet was made with the other mode.', 'Go back to the mode it had.'],
     [/Unable to connect to bitcoind|bitcoind[^\n]*connection refused|failed to connect to Bitcoin Core/i, 'It cannot reach its Bitcoin node.', 'Start the Bitcoin node of the same network first.'],
     [/-txindex/i, 'It needs its Bitcoin node to keep a transaction index.', 'Set that Bitcoin node to full mode.'],
+    [/LND credential is missing/i, 'It has no credential of LND yet.', 'Start it from its card.'],
+    [/exec format error|does not match the (detected|specified)[^\n]* platform/i, 'Its software is made for Intel and AMD processors, and this Docker does not emulate them.', 'In Docker Desktop, turn on Rosetta or QEMU emulation in the settings.'],
     [/port is already allocated|address already in use/i, 'Another program uses its port.', 'Give it another port.'],
   ];
   const hit = known.find(([re]) => re.test(text));
@@ -211,7 +216,7 @@ async function collect() {
     catch (e) { return { ...base, state: 'attention', note: `It runs but does not answer: ${String(e.message).split('\n').pop().slice(0, 160)}` }; }
   };
   // Bitcoin first: the others compare their height with it.
-  for (const kinds of [['bitcoin'], ['lightning', 'ord', 'nostr', 'tor']]) {
+  for (const kinds of [['bitcoin'], Object.keys(KINDS).filter((k) => k !== 'bitcoin')]) {
     await Promise.all(NODES.filter((n) => kinds.includes(n.kind)).map(async (n) => { read[n.id] = await readOne(n); }));
   }
   const up1 = NODES.find((n) => cons[n.id]?.state === 'running');
@@ -223,8 +228,8 @@ const jobNote = (j) => (j.line && /pull|download|extract/i.test(j.line) ? 'Downl
 function tuningOf(node) {
   const saved = getNode(node.id), out = {};
   for (const [k, t] of Object.entries(TUNING)) {
-    if (!t.kinds.includes(node.kind) || (t.mode && t.mode !== modeOf(node))) continue;
-    out[k] = saved[k] ?? (k === 'prune_gb' ? PRUNE_DEFAULT_GB[node.network] : null);
+    if (!tunes(t, node) || (t.mode && t.mode !== modeOf(node))) continue;
+    out[k] = saved[k] ?? t.start ?? (k === 'prune_gb' ? PRUNE_DEFAULT_GB[node.network] : null);
   }
   return out;
 }
@@ -250,24 +255,26 @@ function idle(ids) {
   if (id) throw new NodeError(`${id} is still ${{ start: 'starting', stop: 'stopping', restart: 'restarting', delete: 'being deleted' }[jobs.get(id).action]}. Wait until that ends, then try again.`);
 }
 
-/** What starting a node would do: what else starts, the space it takes, and any reason not to. */
-export async function checkStart(id, wantedMode) {
-  const node = mustRun(id), snap = await snapshot();
+/** What starting a node would do: what else starts, the space it takes, and any reason not to. now: a snapshot, only for tests. */
+export async function checkStart(id, wantedMode, now) {
+  const node = mustRun(id), snap = now || await snapshot();
   const mode = wantedMode || modeOf(node);
   if (!hasMode(node, mode)) throw new NodeError(`${node.label} has no mode "${mode}". Its modes are: ${Object.keys(node.modes).join(', ')}.`);
   if (snap.docker.state !== 'running') throw new NodeError(snap.docker.state === 'missing' ? 'Docker is not installed yet, and every node runs in Docker.' : 'Docker is not running. Start it first.');
   const seen = (n) => snap.nodes.find((x) => x.id === n.id);
-  const list = [{ node, mode }], problems = [];
-  const base = node.modes[mode].needsNode ? nodeById(node.needs) : null;
-  if (base) {
-    if (connectionOf(base.id)) throw new NodeError(node.kind === 'lightning' ? `${node.label} can only join a Bitcoin node that runs in this dashboard, and ${base.id} is one you connected. Start it in light mode, which needs none.` : `${node.label} reads the files of its Bitcoin node, so ${base.id} would have to run in this dashboard. The one you connected does not.`);
+  const list = [], problems = [];
+  // What a node needs goes before it, and what that needs before that.
+  const add = (n, m) => { if (list.some((x) => x.node.id === n.id)) return; for (const id of needsOf(n, m)) { const base = nodeById(id); if (!spends(n, base, seen(base))) add(base, baseModeOf(n, base)); } list.push({ node: n, mode: m }); };
+  const baseModeOf = (node, base) => {
+    if (connectionOf(base.id)) throw new NodeError(borrows(node) ? `${node.label} pays from its LND, so ${base.id} has to run in this dashboard. The one you connected is only looked at.` : node.kind === 'lightning' ? `${node.label} can only join a Bitcoin node that runs in this dashboard, and ${base.id} is one you connected. Start it in light mode, which needs none.` : `${node.label} reads the files of its Bitcoin node, so ${base.id} would have to run in this dashboard. The one you connected does not.`);
     let baseMode = modeOf(base);
     if (node.needsMode && baseMode !== node.needsMode) {
       if (seen(base).hasData) throw new NodeError(`${node.label} needs ${base.id} in full mode, and ${base.id} already has pruned data. Delete the data of ${base.id} and start it in full mode, or leave ${node.label} out.`);
       baseMode = node.needsMode;
     }
-    list.unshift({ node: base, mode: baseMode });
-  }
+    return baseMode;
+  };
+  add(node, mode);
   if (mode !== modeOf(node)) checkModeChange(node, mode, snap);
   let needGB = 0;
   for (const x of list) {
@@ -285,6 +292,15 @@ export async function checkStart(id, wantedMode) {
   return { node, mode, list, running: list.map((x) => x.node.id).filter((i) => !['off', 'error'].includes(snap.nodes.find((n) => n.id === i).state)), needGB: Math.round(needGB * 10) / 10, freeGB, leftGB, problems, firstTime: !seen(node).hasData,
     // Nodes that would join mainnet for the first time, and whether old blocks would be deleted.
     newReal: list.filter((x) => x.node.network === 'mainnet' && !seen(x.node).hasData), prunes: mode !== modeOf(node) && mode === 'pruned' && seen(node).hasData };
+}
+
+/** On mainnet a node that pays from LND starts only beside one that already runs, with its wallet open and no more in its channels than the cap. */
+function spends(node, base, now) {
+  if (node.network !== 'mainnet' || !borrows(node) || now.connected) return false;
+  if (!['ok', 'syncing'].includes(now.state)) throw new NodeError(`${node.label} pays from ${base.id}. Start ${base.id} first, and open its wallet.`);
+  const cap = tuningOf(node).cap_sat;
+  if (now.localSat > cap) throw new NodeError(`Your channels hold ${now.localSat.toLocaleString('en-US')} sats, and the cap of ${node.label} is ${cap.toLocaleString('en-US')}. The gateway could spend all of it, so raise the cap in its options only if you accept that, or keep less in your channels.`);
+  return true;
 }
 
 function checkModeChange(node, mode, snap) {
@@ -313,7 +329,7 @@ async function settlePorts(node) {
   return moved;
 }
 
-/** Starts a node, and first the Bitcoin node it needs. Returns at once; the job goes on. */
+/** Starts a node, and first the ones it needs. Returns at once; the job goes on. */
 export async function startNode(id, wantedMode) {
   const plan = await checkStart(id, wantedMode);
   const notes = [], ids = plan.list.map((x) => x.node.id);
@@ -329,35 +345,35 @@ export async function startNode(id, wantedMode) {
     setNode(node.id, { mode, started: true });
     notes.push(...await settlePorts(node));
   }
-  startJob(ids, 'start', (line) => up(ids, line).finally(forget));
+  startJob(ids, 'start', (line) => bringUp(ids, line).finally(forget));
   forget();
   return { started: ids, notes, plan };
 }
 export async function stopNode(id) {
   const node = mustRun(id), snap = await snapshot();
-  const users = snap.nodes.filter((n) => n.needs === id && !['off', 'error'].includes(n.state)).map((n) => n.id);
+  const users = snap.nodes.filter((n) => !n.connected && leansOn(id, n) && !['off', 'error'].includes(n.state)).map((n) => n.id);
   idle([id]);
   startJob(id, 'stop', (line) => stop(id, line).finally(forget));
-  forget();
+  forgetExtra(id); forget();
   return { stopped: node.id, users };
 }
 export async function restartNode(id) {
   mustRun(id);
   if ((await snapshot()).nodes.find((n) => n.id === id).container !== 'running') { await startNode(id); return { restarted: id }; }
   idle([id]);
-  startJob(id, 'restart', async (line) => { const r = await stop(id, line); return r.error ? r : up([id], line).finally(forget); });
+  startJob(id, 'restart', async (line) => { const r = await stop(id, line); forgetExtra(id); return r.error ? r : bringUp([id], line).finally(forget); });
   forget();
   return { restarted: id };
 }
 export async function deleteNodeData(id) {
   mustRun(id);
   const snap = await snapshot();
-  const users = snap.nodes.filter((n) => nodeById(n.id).needs === id && n.container), up1 = users.filter((n) => !['exited', 'created', 'dead'].includes(n.container)).map((n) => n.id);
+  const users = snap.nodes.filter((n) => { const x = nodeById(n.id); return (x.needs === id || x.with?.includes(id)) && n.container; }), up1 = users.filter((n) => !['exited', 'created', 'dead'].includes(n.container)).map((n) => n.id);
   if (up1.length) throw new NodeError(`Stop ${up1.join(' and ')} first: ${up1.length > 1 ? 'they are' : 'it is'} connected to the data of ${id}.`);
   idle([id, ...users.map((n) => n.id)]);
   startJob(id, 'delete', async (line) => {
-    try { const r = await removeData(id, users.map((n) => n.id), line); if (!r.error) setNode(id, { started: undefined, diskBytes: undefined }); return r; }
-    finally { samples.delete(id); measured.delete(id); forget(); }
+    try { await takeBack(nodeById(id)); const r = await removeData(id, users.map((n) => n.id), line); if (!r.error) setNode(id, { started: undefined, diskBytes: undefined }); return r; }
+    finally { forgetExtra(id); samples.delete(id); measured.delete(id); forget(); }
   });
   forget();
   return { deleting: id };
@@ -383,7 +399,7 @@ export async function updateSoftware(kind) {
   const ids = (await snapshot()).nodes.filter((n) => n.kind === kind && n.container === 'running').map((n) => n.id);
   idle(ids);
   setVersion(kind, latest[kind]);
-  if (ids.length) startJob(ids, 'restart', (line) => up(ids, line).finally(forget));
+  if (ids.length) startJob(ids, 'restart', (line) => bringUp(ids, line).finally(forget));
   forget();
   return { ...u, restarting: ids };
 }
@@ -404,7 +420,7 @@ export async function changeNode(id, setting, value) {
     setNode(id, { port: p });
   } else {
     const t = Object.hasOwn(TUNING, setting) && TUNING[setting], v = Number(value);
-    if (!t || !t.kinds.includes(node.kind)) throw new NodeError(`${id} has no setting "${setting}". It has: ${['mode', 'port', ...Object.keys(TUNING).filter((k) => TUNING[k].kinds.includes(node.kind))].join(', ')}.`);
+    if (!t || !tunes(t, node)) throw new NodeError(`${id} has no setting "${setting}". It has: ${['mode', 'port', ...Object.keys(TUNING).filter((k) => tunes(TUNING[k], node))].join(', ')}.`);
     if (t.mode && modeOf(node) !== t.mode) throw new NodeError(`${setting} only applies in ${t.mode} mode.`);
     if (!Number.isInteger(v) || v < t.min || v > t.max) throw new NodeError(`${setting} is a whole number from ${t.min} to ${t.max}${t.unit ? ` ${t.unit}` : ''}.`);
     const half = Math.floor(totalmem() / 2e6);
@@ -412,7 +428,7 @@ export async function changeNode(id, setting, value) {
     setNode(id, { [setting]: v });
   }
   const restart = seen.container === 'running';
-  if (restart) startJob(id, 'restart', (line) => up([id], line).finally(forget));
+  if (restart) { forgetExtra(id); startJob(id, 'restart', (line) => bringUp([id], line).finally(forget)); }
   forget();
   return { changed: { [setting]: value }, restarting: restart };
 }

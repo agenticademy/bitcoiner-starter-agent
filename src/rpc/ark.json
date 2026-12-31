@@ -1,0 +1,26 @@
+{
+ "version": "captaind",
+ "methods": [
+  {
+   "name": "rpc wallet",
+   "group": "Server",
+   "usage": "rpc wallet",
+   "about": "The address and the test coins of the server, which it uses for rounds.",
+   "risk": "read"
+  },
+  {
+   "name": "rpc trigger-round",
+   "group": "Server",
+   "usage": "rpc trigger-round",
+   "about": "Starts a round now, in place of waiting up to 5 minutes for the next one.",
+   "risk": "user"
+  },
+  {
+   "name": "get-mnemonic",
+   "group": "Keys",
+   "usage": "get-mnemonic",
+   "about": "Shows the seed words of the server.",
+   "risk": "user"
+  }
+ ]
+}

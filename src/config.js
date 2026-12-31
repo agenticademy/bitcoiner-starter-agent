@@ -74,7 +74,8 @@ export function envText(nodes = config.nodes, versions = config.versions) {
   for (const [kind, s] of Object.entries(SOURCES)) lines.push(`${s.env}=${versionOf(kind, versions).value}`);
   for (const n of NODES) {
     const saved = nodes[n.id] || {};
-    if (n.kind !== 'nostr' && !(n.kind === 'lightning' && n.network === 'regtest')) lines.push(`${n.env}_ARGS=${nodeArgs(n, saved).join(' ')}`);
+    const args = nodeArgs(n, saved);
+    if (args.length) lines.push(`${n.env}_ARGS=${args.join(' ')}`);
     lines.push(`${n.env}_PORT=${saved.port || n.port}`);
     if (n.extraPorts?.REST) lines.push(`${n.env}_REST_PORT=${saved.restPort || n.extraPorts.REST}`);
   }
