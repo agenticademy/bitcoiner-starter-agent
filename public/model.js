@@ -1,4 +1,4 @@
-// "Add a model": the user's own coding tool, their own API key, or a free model on this computer.
+// "Add a model": a free model on this computer, the user's own coding tool, or their own API key.
 import { $, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, openDialog, setDialog } from './ui.js';
 import { refresh } from './app.js';
 import { practice } from './site.js';
@@ -19,15 +19,15 @@ export function updateModel(m) {
 }
 
 const TABS = {
+  free: ['A free model', `${practice ? 'Downloads from Hugging Face and runs in this browser' : 'Downloads once from Hugging Face and runs on this computer'}. What you write stays here.`, 'Most private'],
   tool: ['Your coding tool', 'Claude Code, Cursor, Codex, OpenCode. It uses the plan you already have.'],
   key: ['Your API key', `Anthropic, OpenAI, OpenRouter${practice ? ' or Gemini' : ', Gemini, or any compatible server'}. You pay your provider.`],
-  free: ['A free model', `Downloads once from Hugging Face and runs ${practice ? 'in this browser' : 'on this computer'}. Private.`],
 };
 export async function openModel(which) {
   openDialog('Add a model', el('p.muted', 'Loading'), { wide: true, closed: () => { redrawLocal = null; } });
   try { data = await api('/api/models'); } catch (e) { setDialog(alertBox(e)); return; }
   updateModel(data);
-  tab = which || tab || (working() || info.active?.source === 'local' ? 'free' : info.active ? 'key' : !practice ? 'tool' : data.offers.supported ? 'free' : 'key');
+  tab = which || tab || (working() || info.active?.source === 'local' ? 'free' : info.active ? 'key' : data.offers.supported ? 'free' : practice ? 'key' : 'tool');
   draw();
 }
 function draw() {
@@ -35,12 +35,12 @@ function draw() {
   const pane = el('div', { style: 'display:grid;gap:14px', role: 'tabpanel' });
   setDialog(
     info.active && el('div.good', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px' }, el('span', `The agent uses ${info.active.model} (${info.active.label}${info.active.keyEnd ? `, key ending in ${info.active.keyEnd}` : ''}).`), el('button', { onclick: async () => { await api('/api/model/disconnect', { forgetKey: true }); info.active = null; await refresh(); openModel(tab); } }, 'Disconnect')),
-    el('div.tabs', { role: 'tablist' }, Object.entries(TABS).map(([id, [t, d]]) => el('button', { role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; draw(); } }, el('b', t), el('span', d)))),
+    el('div.tabs', { role: 'tablist' }, Object.entries(TABS).map(([id, [t, d, best]]) => el(best ? 'button.private' : 'button', { role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; draw(); } }, el('b', t, best && el('em', best)), el('span', d)))),
     pane);
   ({ tool: toolPane, key: keyPane, free: freePane })[tab](pane);
 }
 
-// ---------------------------------------------------------------- 1. a coding tool, over MCP
+// ---------------------------------------------------------------- a coding tool, over MCP
 
 let harness = 'claude-code';
 function toolPane(pane) {
@@ -63,7 +63,7 @@ function toolPane(pane) {
   ].flat().filter(Boolean));
 }
 
-// ---------------------------------------------------------------- 2. an API key
+// ---------------------------------------------------------------- an API key
 
 let provider = 'anthropic';
 function keyPane(pane) {
@@ -87,7 +87,7 @@ function keyPane(pane) {
   ].filter(Boolean));
 }
 
-// ---------------------------------------------------------------- 3. a free model from Hugging Face
+// ---------------------------------------------------------------- a free model from Hugging Face
 
 function freePane(pane) {
   let shown = '';
@@ -99,7 +99,7 @@ function freePane(pane) {
       if (l.id === m.id && working()) return [el('button', { onclick: () => api('/api/model/stop', {}) }, l.phase === 'downloading' ? 'Pause' : 'Stop')];
       if (info.active?.id === m.id) return [el('span.muted.small', 'In use')];
       const use = async (e) => { e.currentTarget.disabled = true; await api('/api/model/local', { id: m.id }); };
-      return [el(m.recommended ? 'button.primary' : 'button', { disabled: working() || !o.supported, onclick: use }, m.ready ? 'Use it' : m.partial ? 'Continue download' : 'Download'),
+      return [el(m.recommended ? 'button.primary' : 'button', { disabled: working() || !o.supported, onclick: use }, m.ready ? 'Use it' : m.partial ? 'Continue download' : m.short ? 'Download for this visit' : 'Download'),
         m.ready && el('button.quiet', { onclick: async () => { await api('/api/model/delete', { id: m.id }); openModel('free'); } }, 'Delete file')];
     };
     pane.replaceChildren(...[
@@ -110,9 +110,11 @@ function freePane(pane) {
         el('h3', m.label, m.recommended && el('span.best-tag', 'Best for this computer')),
         el('p', `${m.about} By ${m.maker}. Passed ${m.score} of ${m.of} tests.`),
         el('p', `${bytes(m.bytes)} download, needs about ${m.ramGB} GB of ${practice ? 'graphics ' : ''}memory${m.fits ? '' : m.tight ? ', which is tight here' : ', more than this computer can spare'}. `, el('a', { href: m.licenseUrl, target: '_blank', rel: 'noopener' }, m.license), ', ', el('a', { href: m.page, target: '_blank', rel: 'noopener' }, 'model page'), m.notice && `. ${m.notice}`),
+        m.short && el('p.short', `This window lets a page store ${bytes(m.short.free)}, less than the file. Private windows give little, and so does a full disk. I can keep the model in memory instead. It works the same, but it needs ${bytes(m.bytes)} more memory to start, and closing or reloading the page removes it.`,
+          m.short.onion ? ' At this .onion address the download may go through Tor, which can take an hour or more.' : ' To download it only once, open this page in a normal window.'),
         el('div.do', button(m)),
         l.id === m.id && working() && el('div', { style: 'grid-column:1/-1;margin-top:6px' }, el('div.bar', el('i', { style: `width:${l.phase === 'downloading' ? pct : 100}%` })), el('p', { style: 'margin-top:5px' }, l.phase === 'downloading' ? `Downloading ${l.what}: ${bytes(l.done)} of ${bytes(l.total)}. You can close this window.` : l.phase === 'checking' ? 'Checking the file against its known fingerprint.' : 'Starting it and testing that it can use tools. The first time can take a minute or two.')))),
-      el('p.muted.small', practice ? 'The file comes from Hugging Face and is kept by this browser.' : 'The model runs with llama.cpp and never leaves this computer. Files are kept in data/models.'),
+      el('p.muted.small', practice ? `The file comes from Hugging Face${o.models.some((m) => m.short) ? '' : ' and is kept by this browser'}.` : 'The model runs with llama.cpp and never leaves this computer. Files are kept in data/models.'),
     ].filter(Boolean));
   };
   redrawLocal();

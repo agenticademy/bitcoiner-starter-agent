@@ -2,8 +2,9 @@
 // (llama.cpp for the web). The file comes from Hugging Face and stays in this browser. No key, no
 // server and no bill. The agent talks to it as to any OpenAI-style server: see answer() below.
 import { MODELS } from '../src/models/catalog.js'; // the same file as in the real dashboard
+import { HeldFile } from './held.js';
 
-const GB = 1e9;
+let held = null, full = false; // a file kept in memory, for a browser with no room for it
 let engine = null, loading = null, state = { phase: 'idle' }, listener = () => {}, checked = null;
 const set = (s) => { state = s; listener(state); };
 export const localState = () => state;
@@ -17,19 +18,38 @@ async function problem() {
   if (gpu.info?.isFallbackAdapter) return 'This computer has no graphics card the browser can use, and without one a model takes minutes to answer.';
   return null;
 }
+/** How much this browser still lets the page keep, and how much it keeps already. Private windows get little, whatever the disk has. */
+async function space() {
+  try { const e = await navigator.storage.estimate(); return { free: e.quota - e.usage, used: e.usage }; } catch { return { free: Infinity, used: Infinity }; }
+}
+const room = async (m) => { const { free } = await space(); return { free, ok: !full && free >= m.bytes * 1.05 }; };
+async function runner() {
+  if (engine) return engine;
+  const { Wllama } = await import('@wllama/wllama');
+  engine ||= new Wllama({ default: new URL('parts/wllama.wasm', document.baseURI).href }, { suppressNativeLog: true });
+  engine.setCompat({ wasm: new URL('parts/wllama-compat.wasm', document.baseURI).href });
+  return engine;
+}
+const heldOf = (m) => (held?.url === urlOf(m) ? held : null);
+async function offer(m, memory) {
+  const ready = await cached(m), { free, ok } = await room(m);
+  return { ...m, page: `https://huggingface.co/${m.repo}`, fits: !memory || memory >= 8, tight: false, ready, partial: !!heldOf(m)?.size, short: ready || ok ? null : { free: Math.max(0, free), onion: globalThis.location?.hostname.endsWith('.onion') } };
+}
 export async function offers() {
   const why = globalThis.PRACTICE_ANY_GPU ? null : (checked ??= await problem() || ''), memory = navigator.deviceMemory || 0; // Chrome says at most 8, others nothing
   return {
     supported: !why, why, memoryGB: memory,
-    models: await Promise.all(MODELS.map(async (m) => ({ ...m, page: `https://huggingface.co/${m.repo}`, fits: !memory || memory >= 8, tight: false, ready: await cached(m), partial: false }))),
+    models: await Promise.all(MODELS.map((m) => offer(m, memory))),
   };
 }
 const urlOf = (m) => `https://huggingface.co/${m.repo}/resolve/${m.commit}/${m.file}`;
-async function cached(m) { try { return !!engine?.modelManager && (await engine.modelManager.getModels()).some((x) => x.url === urlOf(m)); } catch { return false; } }
+/** Is the whole file in this browser? The runner is loaded to look only if something that big is there. */
+async function cached(m) { try { return (await space()).used >= m.bytes && (await (await runner()).modelManager.getModels()).some((x) => x.url === urlOf(m)); } catch { return false; } }
 
 export function stopLocal() { loading?.abort(); }
 export async function removeLocal(id) {
   const m = MODELS.find((x) => x.id === id);
+  if (heldOf(m)) held = null;
   await (await engine?.modelManager.getModels())?.find((x) => x.url === urlOf(m))?.remove();
 }
 
@@ -38,21 +58,27 @@ export async function connectLocal(id) {
   const m = MODELS.find((x) => x.id === id), ctl = loading = new AbortController();
   set({ phase: 'downloading', id, what: 'the model', done: 0, total: m.bytes });
   try {
-    const { free } = await navigator.storage.estimate().then((e) => ({ free: e.quota - e.usage }), () => ({ free: Infinity }));
-    if (free < m.bytes * 1.05 && !(await cached(m))) throw new Error(`This browser has ${(free / GB).toFixed(1)} GB left for pages, and the model takes ${(m.bytes / GB).toFixed(1)} GB.`);
-    const { Wllama } = await import('@wllama/wllama');
-    if (engine?.isModelLoaded()) await engine.exit();
-    engine ||= new Wllama({ default: new URL('parts/wllama.wasm', document.baseURI).href }, { suppressNativeLog: true });
-    engine.setCompat({ wasm: new URL('parts/wllama-compat.wasm', document.baseURI).href });
-    await engine.loadModelFromUrl(urlOf(m), {
-      n_ctx: 12288, n_parallel: 1, jinja: true, reasoning: false, signal: ctl.signal,
-      progressCallback: ({ loaded, total }) => set(loaded < total ? { phase: 'downloading', id, what: 'the model', done: loaded, total } : { phase: 'loading', id }),
-    });
+    await runner();
+    if (engine.isModelLoaded()) await engine.exit();
+    const how = { n_ctx: 12288, n_parallel: 1, jinja: true, reasoning: false }, stored = await cached(m);
+    const progress = (loaded, total) => set(loaded < total ? { phase: 'downloading', id, what: 'the model', done: loaded, total } : { phase: 'loading', id });
+    if (stored || (await room(m)).ok) {
+      await engine.loadModelFromUrl(urlOf(m), { ...how, signal: ctl.signal, progressCallback: ({ loaded, total }) => progress(loaded, total) });
+    } else {
+      held = heldOf(m) || new HeldFile(urlOf(m), m.bytes);
+      await held.download(ctl.signal, (loaded) => progress(loaded, m.bytes));
+      set({ phase: 'loading', id });
+      await engine.loadModel([held], how);
+      held = null; // the runner has its own copy now
+    }
     if (ctl.signal.aborted) throw new Error('stopped');
     set({ phase: 'ready', id });
     return { info: { id, source: 'local', model: m.label, label: 'in this browser' }, chat: await chatFor(m) };
   } catch (e) {
-    set(ctl.signal.aborted ? { phase: 'idle' } : { phase: 'error', id, error: /space|quota/i.test(e.message) ? 'This browser has no room for it. A private window gives pages little space, so try a normal one.' : /fetch|network/i.test(e.message) ? 'The download stopped. Check your connection and press Download again: it goes on where it was.' : `It did not start here: ${e.message}` });
+    const noRoom = e.name === 'QuotaExceededError' || /quota|no space/i.test(e.message);
+    if (noRoom) { full = true; await engine?.cacheManager.delete(urlOf(m)).catch(() => {}); } // the part it stored is of no use
+    if (/memory|allocation/i.test(`${e.name} ${e.message}`)) held = null;
+    set(ctl.signal.aborted ? { phase: 'idle' } : { phase: 'error', id, error: noRoom ? 'This browser ran out of room for the file. Press Download again and I keep it in memory instead, for this visit.' : /memory|allocation/i.test(`${e.name} ${e.message}`) ? 'There is not enough free memory for it. Close other tabs or programs and try again, or use an API key.' : /fetch|network/i.test(e.message) ? 'The download stopped. Check your connection and press Download again: it goes on where it was.' : `It did not start here: ${e.message}` });
     return null;
   } finally { if (loading === ctl) loading = null; }
 }
