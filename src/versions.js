@@ -13,6 +13,11 @@ export const SOURCES = {
   ord: { env: 'ORD_VERSION', crate: 'ord', tag: /^(\d+\.\d+\.\d+)$/, notes: (v) => `https://github.com/ordinals/ord/releases/tag/${v}` },
   nostr: { env: 'STRFRY_IMAGE', image: 'dockurr/strfry', tag: /^(\d+\.\d+\.\d+)$/, proof: (v) => `https://raw.githubusercontent.com/hoytech/strfry/${v}/CHANGES`, notes: (v) => `https://github.com/hoytech/strfry/blob/${v}/CHANGES` },
   tor: { env: 'TOR_IMAGE', image: 'dockurr/tor', tag: /^(\d+\.\d+\.\d+\.\d+)$/, proof: (v) => `https://dist.torproject.org/tor-${v}.tar.gz.sha256sum`, notes: (v) => `https://gitlab.torproject.org/tpo/core/tor/-/tags/tor-${v}` },
+  federation: { env: 'FEDERATION_IMAGE', image: 'fedimint/fedimintd', filter: 'v', tag: /^v(\d+\.\d+\.\d+)$/, notes: (v) => `https://github.com/fedimint/fedimint/releases/tag/v${v}` },
+  gateway: { env: 'GATEWAY_IMAGE', image: 'fedimint/gatewayd', filter: 'v', tag: /^v(\d+\.\d+\.\d+)$/, notes: (v) => `https://github.com/fedimint/fedimint/releases/tag/v${v}` },
+  cashu: { env: 'CASHU_IMAGE', image: 'cashubtc/mintd', tag: /^(\d+\.\d+\.\d+)$/, notes: (v) => `https://github.com/cashubtc/cdk/releases/tag/v${v}` },
+  // Second makes this image for Intel and AMD processors only.
+  ark: { env: 'ARK_IMAGE', image: 'secondark/captaind', tag: /^(\d+\.\d+\.\d+)$/, on: ['amd64'], notes: () => 'https://gitlab.com/ark-bitcoin/bark/-/releases' },
 };
 
 export function newer(a, b) {
@@ -54,7 +59,7 @@ export async function findLatest(kind, fetcher = fetch) {
     const r = await (await get(fetcher, url)).json();
     for (const t of r.results) {
       const m = s.tag.exec(t.name), on = new Set((t.images || []).map((i) => i.architecture));
-      if (m && on.has('amd64') && on.has('arm64') && /^sha256:[0-9a-f]{64}$/.test(t.digest)) found.push({ version: m[1], tag: t.name, value: `${s.image}:${t.name}@${t.digest}` });
+      if (m && (s.on || ['amd64', 'arm64']).every((a) => on.has(a)) && /^sha256:[0-9a-f]{64}$/.test(t.digest)) found.push({ version: m[1], tag: t.name, value: `${s.image}:${t.name}@${t.digest}` });
     }
     url = r.next;
   }

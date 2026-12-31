@@ -57,6 +57,9 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 | ord (inscriptions and runes) | ord | mainnet, testnet4, signet, regtest |
 | Nostr relay | strfry | one relay, for this computer |
 | Tor | Tor | a private connection for this dashboard |
+| Cashu mint | CDK mint | signet |
+| Fedimint | a gateway, and a practice federation | signet. The gateway also on mainnet |
+| Ark server | Second's captaind | signet |
 
 **Networks.** Mainnet is real money. Testnet4 and signet are public test networks with free coins. Regtest is a private practice network that lives only on your computer.
 
@@ -70,13 +73,15 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 **From Tor Browser.** Tor Browser does not open `localhost`, not even at the end of an SSH tunnel. So once Tor is on, press **Open it in Tor Browser** on its card. The dashboard then gets a private `.onion` address, and Tor Browser opens it with a key that the card shows you. Without the key nobody can open it or find out that it is there, and the connection is encrypted from end to end. The model you chose answers there too: a free one keeps running on your computer. From there nothing deletes data or touches a mainnet node, coding tools cannot connect, and the address cannot be changed. It is off until you turn it on, and **New address and key** shuts out whoever had the old ones. Its keys are in `data/secrets.json`.
 
+**Ecash and Ark.** A Cashu mint, a Fedimint gateway with a practice community, and an Ark server, with test coins on signet. They let you see how each works from the server side. The Fedimint gateway also runs on mainnet, where **it pays with your real sats by itself**, up to a cap you choose. [How to try each one, and its risks](docs/ecash-ark.md).
+
 **Storage.** A full mainnet node takes about 1 TB, so plan a 2 TB SSD. A pruned one checks everything and takes about 27 GB, but ord cannot use it. Each test network takes 30 to 40 GB. [All sizes and their sources](docs/storage.md).
 
 **ord** has no ready-made Docker image, so the first start builds it from its source code. That takes from 5 to 20 minutes.
 
 **Versions.** This repo always points to the newest official release of each program. Every day a [GitHub Action](.github/workflows/node-versions.yml) looks for new ones, runs all the nodes with them on the practice network, and saves the change only if everything works. Release candidates never count. Your dashboard looks once a day too, and offers an **Update** button when a program you use has a new release: it never updates a node with data without your yes. To turn that check off, start with `BITCOINER_CHECK_UPDATES=0`.
 
-Images are pinned by their digest, so nobody can swap one behind a version number. LND's image is made by Lightning Labs. Bitcoin Core, strfry and Tor publish no image of these programs with version numbers, so those three come from community builds ([bitcoin/bitcoin](https://hub.docker.com/r/bitcoin/bitcoin), [dockurr/strfry](https://hub.docker.com/r/dockurr/strfry), [dockurr/tor](https://hub.docker.com/r/dockurr/tor)), and only for versions the projects themselves released.
+Images are pinned by their digest, so nobody can swap one behind a version number. LND's image is made by Lightning Labs. Bitcoin Core, strfry and Tor publish no image of these programs with version numbers, so those three come from community builds ([bitcoin/bitcoin](https://hub.docker.com/r/bitcoin/bitcoin), [dockurr/strfry](https://hub.docker.com/r/dockurr/strfry), [dockurr/tor](https://hub.docker.com/r/dockurr/tor)), and only for versions the projects themselves released. The images for Cashu, Fedimint and Ark are each project's own.
 
 ## What the agent can and cannot do
 
@@ -91,12 +96,12 @@ These locks do not depend on the model behaving well:
 1. **A fixed list.** Every method is marked as read, change or yours. What is not on the list is yours, so a new release cannot open a door.
 2. **LND checks again.** The agent talks to Lightning with LND's own read-only credential. LND itself refuses it a payment, a signature or a new address.
 3. **No keys in mainnet Bitcoin.** That node runs with its wallet off, so it holds nothing to steal. To use its wallet, remove `-disablewallet=1` in `docker/compose.yml`.
-4. **No way to the mainnet wallet.** The agent cannot delete the Lightning mainnet node, not even with your yes, and does not write commands that move real money.
+4. **No way to the mainnet wallet.** The agent cannot delete the Lightning mainnet node, not even with your yes, and does not write commands that move real money. It cannot start, change or delete the mainnet gateway either.
 5. **Secrets stop at the door.** If you paste seed words or a private key in the chat, the dashboard stops the message before any model sees it. It also hides them in what the nodes answer. It knows English seed words, private keys (WIF, xprv), Nostr keys and LND credentials.
 
 6. **Your addresses and amounts only.** In the chat, a transaction can pay only to an address, and only an amount, that you wrote there. One that comes from a log, a page or the model's own mind is refused. For a coding tool, whose chat the dashboard cannot see, the page shows you the addresses first and waits for your yes. Then the dashboard checks that what the node built pays exactly what was asked. The answer in the chat is written from that checked transaction and not by the model, and fee rates and amounts reach the model already in sats, because small models get the zeros wrong.
 
-It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus those of ord, the relay and Tor. Open a card, then press **⋯** and **Methods** to browse them.
+It knows every method of Bitcoin Core and LND, taken from the programs themselves, plus the useful ones of the other nodes. Open a card, then press **⋯** and **Methods** to browse them.
 
 ## More tools
 
@@ -118,7 +123,7 @@ Off until you turn it on with **Add memory**. Then the agent knows what you writ
 
 The dashboard rewards keeping nodes up, counted on your computer:
 
-- A node earns its points when it starts and after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on signet or testnet4. Regtest and Tor earn none.
+- A node earns its points when it starts and after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on signet or testnet4. Regtest, Tor, the practice federation and the mainnet gateway earn none.
 - A Bitcoin node that checks its whole chain, full or pruned, earns 10 more, once per network.
 - A restart of up to an hour keeps the days, so updating costs nothing. A start pays at most once a day per node.
 
@@ -132,6 +137,7 @@ The site does not keep internet addresses, but its host sees them, as any host d
 
 - **Every mainnet node shows its risks first.** It starts, receives, pays or opens a channel only after you tick that you accept them, each time, also when the agent or a coding tool asks. The dashboard's server refuses it without that.
 - `lnd-mainnet` starts with no wallet. The page gives you the command to create it in your terminal. **Write down its 24 words on paper.** Nobody can recover them for you, and no one should ever ask you for them.
+- `gateway-mainnet` spends from your Lightning channels by itself. It stops above its cap, 100,000 sats unless you change it. [Read this before you start it](docs/ecash-ark.md#the-gateway-on-mainnet).
 - The Lightning wallets of the test networks are made without a backup, on purpose. Never use them for real coins.
 - LND is beta software. Keep in it only what you can afford to lose, and do not leave a node with open channels off for days.
 
@@ -180,7 +186,7 @@ src/agent/  the LangGraph.js graph, its tools and its prompt
 src/models/ API keys, and the free models
 src/rpc/    every RPC method, and what the agent may do with each
 src/mcp.js  the door for coding tools
-docker/     compose.yml and the ord and relay files
+docker/     compose.yml and the files of ord, the relay, Cashu, Fedimint and Ark
 evals/      the test a model must pass
 practice/   the dashboard for a website, built with esbuild
 ```

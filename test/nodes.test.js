@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { totalmem } from 'node:os';
 import { test } from 'node:test';
 import './helpers.js';
-const { NODES, nodeArgs, modeSizeGB, nodeById } = await import('../src/catalog.js');
+const { NODES, ALL_NODES, nodeArgs, modeSizeGB, nodeById } = await import('../src/catalog.js');
 const { envText } = await import('../src/config.js');
 const { riskOf } = await import('../src/rpc/risk.js');
 const { RPC, searchMethods, terminalCommand, readable } = await import('../src/rpc/index.js');
@@ -11,7 +11,7 @@ const { changeNode, explainFailure, walletWait } = await import('../src/nodes.js
 const compose = readFileSync(new URL('../docker/compose.yml', import.meta.url), 'utf8');
 
 test('every node is a service in compose.yml, with the same defaults', () => {
-  for (const n of NODES) {
+  for (const n of ALL_NODES) {
     assert.match(compose, new RegExp(`^  ${n.id}:`, 'm'), n.id);
     const port = new RegExp(`\\$\\{${n.env}_PORT:-(\\d+)\\}:(\\d+)`).exec(compose);
     assert.deepEqual([Number(port[1]), Number(port[2])], [n.port, n.innerPort], n.id);
@@ -20,7 +20,7 @@ test('every node is a service in compose.yml, with the same defaults', () => {
   }
 });
 test('no two nodes share a port', () => {
-  const ports = NODES.flatMap((n) => [n.port, ...Object.values(n.extraPorts || {})]);
+  const ports = ALL_NODES.flatMap((n) => [n.port, ...Object.values(n.extraPorts || {})]);
   assert.equal(new Set(ports).size, ports.length);
 });
 test('compose publishes every port on this computer only', () => {

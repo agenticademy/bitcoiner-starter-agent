@@ -14,6 +14,7 @@ export const GOALS = {
   lightning: { label: 'Pay with Lightning', why: 'a real Lightning wallet of your own', nodes: [['lnd-mainnet', 'light']] },
   sovereign: { label: 'Verify Bitcoin yourself', why: 'your own node checks every rule, so you trust nobody', nodes: [['btc-mainnet', 'full', 'pruned']] },
   ordinals: { label: 'Explore inscriptions and runes', why: 'your own ord explorer on a test network', nodes: [['btc-testnet4', 'full'], ['ord-testnet4', 'runes']] },
+  ecash: { label: 'Try ecash', why: 'a Cashu mint of your own, with test coins', nodes: [['lnd-signet', 'light', 'own-node'], ['cashu-signet', 'mint']] },
   privacy: { label: 'Use the leaderboard privately', why: 'the leaderboard and the look for new versions go through Tor', nodes: [['tor', 'private']] },
 };
 const DRIVES_GB = [500, 1000, 2000, 4000, 8000];
@@ -172,6 +173,8 @@ const nodeLine = (n) => {
   if (n.peers !== undefined) facts.push(`${n.peers} peers`);
   // Without this, a model asked about the balance has answered 0.
   if (n.channels !== undefined) facts.push(`${n.channels} channels`, 'balance not listed here: read it with walletbalance and channelbalance');
+  if (n.communities) facts.push(n.communities.length ? `serves ${n.communities.join(', ')}` : 'serves no community yet', `${n.channelSat} sats in channels, ${n.ecashSat} in ecash`);
+  if (n.balanceSat !== undefined) facts.push(`${n.balanceSat} test sats`);
   if (n.diskBytes) facts.push(`${round(n.diskBytes / 1e9)} GB on disk`);
   return `${n.id}: ${n.state}, ${n.connected ? 'a node the user runs elsewhere and connected here, so you can only read it' : `${n.mode} mode, port ${n.port}`}${facts.length ? `, ${facts.join(', ')}` : ''}${n.note ? `. ${n.note}` : ''}`;
 };

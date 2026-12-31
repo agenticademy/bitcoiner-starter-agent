@@ -27,7 +27,7 @@ test('nothing in the bundle asks for Node.js', () => {
 });
 test('every node starts off: nothing is simulated', async () => {
   const s = await get('/api/status');
-  assert.equal(s.nodes.length, 14);
+  assert.equal(s.nodes.length, 19);
   assert.ok(s.nodes.every((n) => n.state === 'off' && !n.hasData));
 });
 test('starting a node, from a button or from the agent, leads to the real setup', async () => {
@@ -105,5 +105,5 @@ test('no real money mode works on the website too', async () => {
   assert.ok((await get('/api/catalog')).nodes.find((n) => n.id === 'btc-mainnet').risks.start.length);
   await post('/api/real-money', { hide: true });
   const s = await get('/api/status'); assert.equal(s.noRealMoney, true); assert.ok(!s.nodes.some((n) => n.network === 'mainnet'));
-  await post('/api/real-money', { hide: false }); assert.equal((await get('/api/status')).nodes.length, 14);
+  await post('/api/real-money', { hide: false }); assert.equal((await get('/api/status')).nodes.length, 19);
 });

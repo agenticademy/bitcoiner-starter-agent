@@ -10,11 +10,16 @@ export const NETWORKS = {
 };
 
 export const KINDS = {
-  bitcoin: { label: 'Bitcoin', software: 'Bitcoin Core', about: 'checks and keeps the blockchain' },
-  lightning: { label: 'Lightning', software: 'LND', about: 'instant payments over channels' },
-  ord: { label: 'ord', software: 'ord', about: 'inscriptions and runes explorer' },
-  nostr: { label: 'Nostr relay', software: 'strfry', about: 'keeps your notes on your own relay' },
+  // own: one that already runs elsewhere can be connected, to look at it.
+  bitcoin: { label: 'Bitcoin', software: 'Bitcoin Core', about: 'checks and keeps the blockchain', own: true },
+  lightning: { label: 'Lightning', software: 'LND', about: 'instant payments over channels', own: true },
+  ord: { label: 'ord', software: 'ord', about: 'inscriptions and runes explorer', own: true },
+  nostr: { label: 'Nostr relay', software: 'strfry', about: 'keeps your notes on your own relay', own: true },
   tor: { label: 'Tor', software: 'Tor', about: 'a private route for this dashboard' },
+  federation: { label: 'Federation', software: 'Fedimint', about: 'a practice community' },
+  gateway: { label: 'Gateway', software: 'Fedimint gateway', about: 'Lightning for communities' },
+  cashu: { label: 'Cashu', software: 'CDK mint', about: 'ecash tokens over Lightning' },
+  ark: { label: 'Ark', software: 'Second Ark server', about: 'off-chain payments' },
 };
 
 const LND_FEES = '--fee.url=https://nodes.lightning.computer/fees/v1/btc-fee-estimates.json';
@@ -68,7 +73,26 @@ const ord = (network, http, [runes, addresses, sats]) => ({
   },
 });
 
-export const NODES = [
+// Ecash and Ark. Whoever runs one of these holds other people's coins, so all but the gateway are here on a test
+// network only. `with`: what has to run besides `needs`. `key`: the number LND knows this node's credential by, so it
+// can be taken back; what the credential allows is in src/ecash.js. `lab`: only for tools/smoke.js, never on the page.
+const PORTS = { cashu: { signet: 3338, regtest: 3339 }, federation: { signet: 8175, regtest: 8174 }, gateway: { mainnet: 8176, signet: 8177, regtest: 8178 }, ark: { signet: 3535, regtest: 3536 } };
+const extra = (kind, network, more, mode) => ({
+  id: `${kind}-${network}`, kind, network, port: PORTS[kind][network], env: `${kind}_${network}`.toUpperCase(), lab: network === 'regtest',
+  defaultMode: Object.keys(mode)[0], modes: Object.fromEntries(Object.entries(mode).map(([k, m]) => [k, { estimate: true, args: [], ...m }])), ...more,
+});
+const cashu = (network, key) => extra('cashu', network, { portUse: 'web', innerPort: 3338, needs: `lnd-${network}`, key, ramGB: 0.1 },
+  { mint: { label: 'Practice mint', about: 'gives out ecash for test coins over Lightning, for wallets on this computer', needsNode: true, sizeGB: 0.2 } });
+const federation = (network) => extra('federation', network, { portUse: 'guardian page', innerPort: 8175, ...(network === 'regtest' ? { needs: 'btc-regtest' } : {}), ramGB: 0.3 },
+  { practice: { label: 'Practice community', about: `one guardian on this computer, to try the gateway with${network === 'regtest' ? '' : '. It asks blockstream.info about the chain'}`, needsNode: network === 'regtest', sizeGB: 1 } });
+const gateway = (network, key) => extra('gateway', network, { portUse: 'API', innerPort: 8176, needs: `lnd-${network}`, ...(network === 'mainnet' ? {} : { with: [`federation-${network}`] }), key, ramGB: 0.3 }, {
+  gateway: { label: network === 'mainnet' ? 'Gateway for real communities' : 'Gateway of the practice community', needsNode: true, sizeGB: 1,
+    about: network === 'mainnet' ? 'moves payments between your Lightning channels and the communities you join, and stops above your cap' : 'moves payments between your Lightning node and the practice community' },
+});
+const ark = (network) => extra('ark', network, { portUse: 'gRPC', innerPort: 3535, needs: `btc-${network}`, needsMode: 'full', ramGB: 0.5 },
+  { server: { label: 'Practice server', about: 'lets Ark wallets on this computer pay each other with test coins, off the chain. On a Mac with Apple silicon it runs emulated, so slower', needsNode: true, sizeGB: 1.5 } });
+
+const ALL = [
   bitcoin('regtest', 18443, 'regtest', { full: { sizeGB: 0.1 } }),
   bitcoin('signet', 38332, 'signet', { full: { sizeGB: 30 }, pruned: { sizeGB: 8 } }),
   bitcoin('testnet4', 48332, 'testnet4', { full: { sizeGB: 36 }, pruned: { sizeGB: 5 } }),
@@ -94,17 +118,36 @@ export const NODES = [
       private: { label: 'Private connection', about: 'only for this computer: the leaderboard and the look for new versions go through Tor', sizeGB: 0.1, estimate: true, args: ['--ClientOnly', '1'] },
     },
   },
+  federation('regtest'),
+  federation('signet'),
+  gateway('regtest', 7103),
+  gateway('signet', 7104),
+  {
+    ...gateway('mainnet', 7105),
+    risk: 'It pays other people\'s Lightning invoices from your channels, without asking you each time. In return it gets ecash of the communities you join, and that ecash is worth only what their guardians honor. A dishonest community can cost you everything the gateway reaches, so join only one whose guardians you know. Your cap limits how much that is.',
+  },
+  cashu('regtest', 7101),
+  cashu('signet', 7102),
+  ark('regtest'),
+  ark('signet'),
 ].map((n) => ({ ...n, label: n.network ? `${KINDS[n.kind].label} ${NETWORKS[n.network].label.toLowerCase()}` : KINDS[n.kind].label }));
 
+/** Every service of docker/compose.yml. The page and the agent know only NODES. */
+export const ALL_NODES = ALL;
+export const NODES = ALL.filter((n) => !n.lab || process.env.BITCOINER_LAB);
 export const NODE_IDS = NODES.map((n) => n.id);
 export const nodeById = (id) => NODES.find((n) => n.id === id);
+/** The nodes that must run for this one to run in this mode, by id. */
+export const needsOf = (node, mode = node.defaultMode) => (node.modes[mode].needsNode ? [node.needs, ...(node.with || [])] : []);
 
 /** Small settings a person (or the agent) may change without touching a config file. */
 export const TUNING = {
   dbcache: { kinds: ['bitcoin'], unit: 'MB', min: 100, max: 16000, about: 'memory for the block database. More makes the first sync faster', args: (v) => [`-dbcache=${v}`] },
   maxconnections: { kinds: ['bitcoin'], min: 8, max: 125, about: 'most peers at once. Fewer uses less bandwidth', args: (v) => [`-maxconnections=${v}`] },
+  cap_sat: { kinds: ['gateway'], networks: ['mainnet'], unit: 'sats', min: 10_000, max: 10_000_000, start: 100_000, about: 'the gateway stops when your channels and its ecash are together worth more than this', args: (v) => ['--cap', String(v)] },
   prune_gb: { kinds: ['bitcoin'], unit: 'GB', min: 1, max: 500, mode: 'pruned', about: 'how many GB of recent blocks a pruned node keeps', args: () => [] },
 };
+export const tunes = (t, node) => t.kinds.includes(node.kind) && (!t.networks || t.networks.includes(node.network));
 export const PRUNE_DEFAULT_GB = { mainnet: 10, signet: 2, testnet4: 2 };
 
 export const hasMode = (node, mode) => typeof mode === 'string' && Object.hasOwn(node.modes, mode);
@@ -114,7 +157,7 @@ export function nodeArgs(node, saved = {}) {
   const mode = hasMode(node, saved.mode) ? saved.mode : node.defaultMode;
   const args = [...node.modes[mode].args];
   if (mode === 'pruned') args.push(`-prune=${(saved.prune_gb ?? PRUNE_DEFAULT_GB[node.network]) * 1000}`);
-  for (const [key, t] of Object.entries(TUNING)) if (saved[key] !== undefined && t.kinds.includes(node.kind)) args.push(...t.args(saved[key]));
+  for (const [key, t] of Object.entries(TUNING)) if (tunes(t, node) && (saved[key] ?? t.start) !== undefined) args.push(...t.args(saved[key] ?? t.start));
   return args;
 }
 

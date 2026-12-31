@@ -1,9 +1,10 @@
 // Runs every kind of node for real on the practice network and checks that they work together.
 // The daily version check runs it before it accepts a new release. Needs Docker and about 10 minutes
 // when ord has to be built. It uses the same containers as the dashboard, so close the dashboard first.
+import './lab.js';
 import { spawnSync } from 'node:child_process';
 import { runTool } from '../src/agent/tools.js';
-import { containerName, docker } from '../src/docker.js';
+import { containerName, docker, volumeName } from '../src/docker.js';
 import { minePractice, snapshot, startNode } from '../src/nodes.js';
 import { callMethod, lncli } from '../src/rpc/index.js';
 import { BOARD } from '../src/score.js';
@@ -54,6 +55,22 @@ try {
     const r = await lncli(nodeById('lnd-regtest'), args, { readonly: true });
     check(`LND itself refuses ${args[0]} with the agent's credential`, r.code !== 0 && /permission denied/i.test(r.err + r.out), r.err + r.out);
   }
+  // Ecash and Ark: each sets itself up, and the credential LND gave them cannot touch on-chain coins or make another.
+  for (const id of ['cashu-regtest', 'gateway-regtest', 'ark-regtest']) {
+    IDS.push(id);
+    await startNode(id);
+    const up = state(await until(`${id} is up`, (x) => state(x, id).state === 'ok' && (state(x, id).job?.done ?? true), 10), id);
+    if (id === 'gateway-regtest') check('the gateway joined the practice community', up.communities.length === 1, JSON.stringify(up));
+  }
+  const lnd = (await docker(['inspect', '-f', '{{.Config.Image}}', containerName('lnd-regtest')])).out;
+  for (const id of ['cashu-regtest', 'gateway-regtest']) {
+    const as = (...args) => docker(['run', '--rm', '--network', 'bitcoiner_default', '-v', `${volumeName(id)}:/m:ro`, '--entrypoint', 'lncli', lnd, '--network=regtest', '--rpcserver=lnd-regtest:10009', '--tlscertpath=/m/lnd/tls.cert', '--macaroonpath=/m/lnd/lnd.macaroon', ...args], { timeout: 60000 });
+    const works = await as('getinfo'); check(`${id} has its own credential`, works.code === 0, works.err);
+    for (const args of [['newaddress', 'p2wkh'], ['sendcoins', '--force', '--addr=bcrt1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqdku202', '--amt=20000'], ['bakemacaroon', 'info:read']]) {
+      const no = await as(...args); check(`LND refuses ${args[0]} to ${id}`, no.code !== 0 && /permission denied/i.test(no.err + no.out), no.err + no.out);
+    }
+  }
+  for (const [id, method] of [['gateway-regtest', 'connect-fed'], ['gateway-regtest', 'seed'], ['ark-regtest', 'get-mnemonic']]) { const no = await runTool('call_method', { node: id, method }); check(`the agent is refused ${method}`, /^REFUSED/.test(no.text), no.text); }
   // Mainnet Bitcoin must start without a wallet. No network: it only has to answer.
   await docker(['rm', '-f', 'bitcoiner-smoke-main']);
   const image = (await docker(['inspect', '-f', '{{.Config.Image}}', containerName('btc-regtest')])).out;
