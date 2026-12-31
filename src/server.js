@@ -18,7 +18,7 @@ import { OtherError } from './other.js';
 import { listDrafts, onDraft } from './psbt.js';
 import { logs } from './docker.js';
 import { BoardError, board, join, leave, scoreView, tick, track, useTor, usesTor } from './score.js';
-import { OWN_TAB, siteAllowed, sites } from './site.js';
+import { refusal, siteAllowed, sites } from './site.js';
 import { wallet, WalletError } from './lightning.js';
 import { harness, harnessGuide, mcpHandler } from './mcp.js';
 import { deleteLocal, localState, offers, onLocal, stopLocal } from './models/local.js';
@@ -26,6 +26,7 @@ import { PROVIDERS, ModelError, activeModel, connectKey, connectLocal, disconnec
 import { aboutUser, changeMemory, chatOf, forget as forgetMemory, keep, memoryView, rememberFrom } from './memory.js';
 import { findLatest } from './versions.js';
 import { overTor } from './tor.js';
+import { keepOnion, newOnion, onVisitor, onionHost, onionView, turnOnion } from './onion.js';
 import { NodeError, checkUpdates, forget, mustFind, snapshot } from './nodes.js';
 import { ROOT } from './paths.js';
 import { run } from './run.js';
@@ -65,11 +66,11 @@ async function newNodes() { try { if ((await connectNew(running)).length) forget
 async function keepScore() { try { for (const a of await tick(await snapshot())) broadcast({ type: 'achievement', ...a }); } catch (e) { console.error('score:', e.message); } }
 const modelInfo = () => ({ active: activeModel()?.info || null, local: localState(), harness: { ...harness, connected: Date.now() - harness.lastSeen < 10 * 60000 && !!harness.name } });
 class Refused extends Error {}
-/** Asked from inside the site, and allowed only in the dashboard's own tab. */
-class OwnTab extends Error { constructor() { super(OWN_TAB); } }
+/** Asked from inside the site or from the .onion address, and allowed only in the dashboard's own tab on its computer. */
+class OwnTab extends Error { constructor(where) { super(refusal(where, true)); } }
 
 const GET = {
-  '/api/status': async () => { const s = await snapshot(), m = modelInfo(); return { ...s, next: nextStep(s, { needsModel: !m.active && !m.harness.connected && m.local.phase === 'idle' }), model: m, approvals: pendingApprovals(), version: VERSION }; },
+  '/api/status': async (q, far) => { const s = await snapshot(), m = modelInfo(); return { ...s, nodes: s.nodes.map((n) => (n.kind === 'tor' ? { ...n, onion: !!onionHost(), far } : n)), next: nextStep(s, { needsModel: !m.active && !m.harness.connected && m.local.phase === 'idle' }), model: m, approvals: pendingApprovals(), version: VERSION }; },
   '/api/catalog': async () => ({
     kinds: KINDS, networks: NETWORKS, goals: GOALS, tuning: Object.fromEntries(Object.entries(TUNING).map(([k, { args, ...t }]) => [k, t])),
     nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, port: n.port, defaultMode: n.defaultMode, needs: n.needs, modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
@@ -82,6 +83,7 @@ const GET = {
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, note: p.note, keyUrl: p.keyUrl, custom: !!p.custom, saved: !!getSecret(id) })),
   }),
   '/api/site': async () => ({ sites: SITES, allowed: siteAllowed() }),
+  '/api/onion': async (q, far) => { const v = onionView(); return far ? { on: v.on } : v; },
   '/api/tools': async () => serverList(),
   '/api/computers': async () => ({ computers: getComputers() }),
   '/api/drafts': async () => ({ drafts: listDrafts() }),
@@ -96,7 +98,7 @@ const POST = {
   // The page's own buttons run the same actions as the agent, with the same questions.
   '/api/act': async ({ tool, args, yes }, framed) => {
     const p = await prepare(tool, args, { person: true, framed });
-    if (p.ownTab) throw new OwnTab();
+    if (p.ownTab) throw new OwnTab(framed);
     if (p.error) throw new NodeError(p.error);
     if (p.ask && !yes) return { ask: p.ask };
     const r = await runTool(tool, p.args);
@@ -110,7 +112,7 @@ const POST = {
     const risk = riskFor(n.kind, method), list = params.map(String);
     if (risk === 'user' && connectionOf(node)) throw new NodeError('This one can touch keys, coins or files, so run it yourself where that node runs.');
     if (risk === 'user') return { terminal: terminalCommand(n, method, list) };
-    if (risk === 'change' && framed && n.network === 'mainnet') throw new OwnTab();
+    if (risk === 'change' && framed && n.network === 'mainnet') throw new OwnTab(framed);
     if (risk === 'change' && !yes) return { ask: { title: `Run ${method} on ${node}?`, detail: methodOf(n.kind, method).about } };
     try { return { result: await callMethod(node, method, list) }; } catch (e) { throw new NodeError(e.message); }
   },
@@ -132,17 +134,19 @@ const POST = {
   },
   '/api/find/again': async ({ host, look }) => { lookAgain(host, look); return { computers: getComputers() }; },
   '/api/disconnect': async ({ node }) => { const n = mustFind(node); wanted(node, false); disconnectNode(n); forget(); return { ok: true }; },
-  '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(); return { ok: answer(id, !!yes) }; },
+  '/api/approve': async ({ id, yes }, framed) => { if (framed && yes && needsOwnTab(id)) throw new OwnTab(framed); return { ok: answer(id, !!yes) }; },
   // The user's yes to showing this dashboard on the site. The framed page can only take it back.
-  '/api/site': async ({ allow }, framed) => { if (allow && framed) throw new OwnTab(); setSite(!!allow); broadcast({ type: 'site', allowed: !!allow }); return { allowed: !!allow }; },
+  '/api/site': async ({ allow }, framed) => { if (allow && framed) throw new OwnTab(framed); setSite(!!allow); broadcast({ type: 'site', allowed: !!allow }); return { allowed: !!allow }; },
+  // The address for Tor Browser. Only from this computer, where its key is shown.
+  '/api/onion': async ({ on, renew }, framed) => { if (framed) throw new OwnTab(framed); await (renew ? newOnion() : turnOnion(on === true)); return onionView(); },
   // Tools of others. Not from inside the site: a page around this one could cover it to trick a click.
   '/api/tools/connect': async ({ url, token }, framed) => {
-    if (framed) throw new OwnTab();
+    if (framed) throw new OwnTab(framed);
     if (HOSTS.has(new URL(addressOf(url)).host)) throw new ExtraError('That is this dashboard. The agent already has its tools.');
     return connectServer({ url, token });
   },
-  '/api/tools/choose': async (b, framed) => { if (framed) throw new OwnTab(); chooseTools(b); return { ok: true }; },
-  '/api/tools/remove': async (b, framed) => { if (framed) throw new OwnTab(); removeServer(b); return { ok: true }; },
+  '/api/tools/choose': async (b, framed) => { if (framed) throw new OwnTab(framed); chooseTools(b); return { ok: true }; },
+  '/api/tools/remove': async (b, framed) => { if (framed) throw new OwnTab(framed); removeServer(b); return { ok: true }; },
   '/api/memory': async ({ on, about }) => { if (about && findSecret(String(about))) throw new NodeError('That looks like a secret, so I did not save it.'); return changeMemory({ on, about }); },
   '/api/memory/forget': async ({ id }) => { for (const c of id ? [{ id: String(id) }] : memoryView().chats) await graph.checkpointer.deleteThread(c.id); return forgetMemory(id && String(id)); },
   '/api/board/refresh': async () => board({ refresh: true }),
@@ -193,38 +197,41 @@ async function readBody(req, max = 1_000_000) {
 /**
  * Other websites open in the same browser must not reach this server. The Host check stops DNS
  * rebinding; the Origin check and the JSON content type stop forms and scripts of other sites.
+ * far: it came by the .onion address, which has a door of its own (src/onion.js) and only its own name.
  */
-function allowed(req, route) {
-  if (!HOSTS.has(String(req.headers.host || '').toLowerCase())) return false;
+function allowed(req, route, far) {
+  const names = far ? new Set([onionHost()]) : HOSTS;
+  if (!names.has(String(req.headers.host || '').toLowerCase())) return false;
   const { origin } = req.headers, from = req.headers['sec-fetch-site'];
   // Another site may link to a page here, or show /embed in a frame, which its CSP limits to SITES.
   if ((from === 'cross-site' || from === 'same-site') && (req.headers['sec-fetch-mode'] !== 'navigate' || route.startsWith('/api/') || (req.headers['sec-fetch-dest'] !== 'document' && route !== '/embed'))) return false;
-  return origin === undefined || HOSTS.has(origin.replace(/^http:\/\//, '').toLowerCase());
+  return origin === undefined || names.has(origin.replace(/^http:\/\//, '').toLowerCase());
 }
 
-async function handle(req, res) {
+async function handle(req, res, far = false) {
   const url = new URL(req.url, 'http://x'), route = url.pathname;
-  if (!allowed(req, route)) return json(res, 403, { error: 'This dashboard only answers this computer.' });
+  if (!allowed(req, route, far)) return json(res, 403, { error: 'This dashboard only answers this computer.' });
+  if (far && ['/mcp', '/embed', '/connect'].includes(route)) return json(res, 404, { error: 'not found' });
   if (route === '/mcp') return serveMcp(req, res);
   if (req.method === 'GET') {
     if (route === '/api/events') { openSse(res); pages.add(res); sse(res, { type: 'hello' }); newNodes(); const beat = setInterval(() => res.write(': beat\n\n'), 25000); res.on('close', () => { pages.delete(res); clearInterval(beat); }); return undefined; }
     const w = /^\/api\/wallet\/([a-z0-9-]+)\/(activity|invoice|peers)$/.exec(route);
     if (w && connectionOf(w[1])) throw new NodeError('This is a node you connected, and I only look at it.');
     if (w) return json(res, 200, await wallet(w[1], w[2], Object.fromEntries(url.searchParams)));
-    if (Object.hasOwn(GET, route)) return json(res, 200, await GET[route](Object.fromEntries(url.searchParams)));
+    if (Object.hasOwn(GET, route)) return json(res, 200, await GET[route](Object.fromEntries(url.searchParams), far));
     return serveFile(route, res);
   }
   if (req.method === 'POST') {
     // Only the page sends this header. A form or script of another site cannot, and it keeps a
     // connected coding tool from answering its own approvals by accident.
     if (!String(req.headers['content-type'] || '').startsWith('application/json') || !['page', 'embed'].includes(req.headers['x-dashboard']) || (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) throw new Refused('refused');
-    const framed = req.headers['x-dashboard'] === 'embed'; // shown inside the site
-    if (framed && !siteAllowed()) throw new Refused('not approved');
+    const framed = far ? 'far' : req.headers['x-dashboard'] === 'embed'; // 'far', or true when shown inside the site
+    if (framed === true && !siteAllowed()) throw new Refused('not approved');
     const body = await readBody(req);
     if (route === '/api/chat') return chat(req, res, body, framed);
     const w = /^\/api\/wallet\/([a-z0-9-]+)\/(receive|(?:send|channel)\/(?:preview|confirm))$/.exec(route);
     if (w && connectionOf(w[1])) throw new NodeError('This is a node you connected, and I only look at it. Pay from its own wallet.');
-    if (w && framed && nodeById(w[1])?.network === 'mainnet') throw new OwnTab();
+    if (w && framed && nodeById(w[1])?.network === 'mainnet') throw new OwnTab(framed);
     if (w) return json(res, 200, await wallet(w[1], w[2], body));
     if (Object.hasOwn(POST, route)) return json(res, 200, await POST[route](body, framed));
   }
@@ -252,15 +259,17 @@ async function serveFile(route, res) {
   } catch { return json(res, 404, { error: 'not found' }); }
 }
 
-const server = createServer((req, res) => {
-  handle(req, res).catch((e) => {
+const answerTo = (far) => (req, res) => {
+  handle(req, res, far).catch((e) => {
     if (res.headersSent) return res.end();
     if (e instanceof OwnTab) return json(res, 409, { error: e.message, ownTab: true });
     const known = e instanceof NodeError || e instanceof WalletError || e instanceof ConnectError || e instanceof OtherError || e instanceof ModelError || e instanceof BoardError || e instanceof ExtraError;
     if (!known && !(e instanceof Refused)) console.error(`${req.method} ${req.url.split('?')[0]}:`, e);
     return json(res, e instanceof Refused ? 403 : known ? 400 : 500, { error: known ? e.message : e instanceof Refused ? 'refused' : 'Something went wrong inside the dashboard. Its terminal window says more.', ...(e instanceof OtherError && e.command ? { command: e.command } : {}) });
   });
-});
+};
+const server = createServer(answerTo(false));
+onVisitor(answerTo(true));
 server.on('error', (e) => {
   console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. If the dashboard is already open, go to http://localhost:${PORT}. Otherwise start it with another port: PORT=2010 npm start` : e.message);
   process.exit(1);
@@ -277,6 +286,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Bitcoiner Starter Agent is ready:  http://localhost:${PORT}\n  Keep this window open. Press Ctrl+C to close the dashboard; your nodes keep running.\n`);
   restoreModel(); newNodes(); restoreServers();
   keepScore(); setInterval(keepScore, 5 * 60_000).unref();
+  keepOnion(); setInterval(keepOnion, 60_000).unref();
   if (process.env.BITCOINER_CHECK_UPDATES !== '0') lookForUpdates();
   if (process.argv.includes('--open')) {
     const url = `http://localhost:${PORT}`;

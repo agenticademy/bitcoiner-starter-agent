@@ -4,6 +4,7 @@ import { initAgent, setAgentStatus, showApprovals, showDraft, showExternal, talk
 import { openModel, updateModel } from './model.js';
 import { walletButtons } from './wallet.js';
 import { initMemory } from './memory.js';
+import { onionDialog } from './onion.js';
 import { drawScore, newAchievement } from './score.js';
 import { startCharacter } from './character.js';
 import { refreshTools } from './tools.js';
@@ -48,6 +49,7 @@ const BODY = {
   tor: (n) => n.connectedTor && [
     el('dl.facts', fact('Received', bytes(n.readBytes)), fact('Sent', bytes(n.writtenBytes)), fact('Address', `socks5://localhost:${n.port}`), fact('Software', n.version)),
     el('p.note', 'The leaderboard and the look for new versions go through it. Your other nodes and your browser do not.'),
+    n.far ? el('p.note', 'You are here through its private address.') : el('div.actions', el('button', { onclick: onionDialog }, n.onion ? 'Its address for Tor Browser' : 'Open it in Tor Browser')),
   ],
 };
 

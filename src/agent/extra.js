@@ -7,7 +7,7 @@
 //
 // The dashboard cannot check what such a server does with a call. That is what the yes is for.
 import { getSecret, getServers, setSecret, setServers } from '../config.js';
-import { OWN_TAB_AGENT } from '../site.js';
+import { refusal } from '../site.js';
 import { findSecret, redact } from './secrets.js';
 import { TOOLS, prepare, runTool, toolByName } from './tools.js';
 
@@ -112,7 +112,7 @@ export async function prepareAny(name, args, opts = {}) {
   if (!t) return prepare(name, args, opts);
   const sent = JSON.stringify(args || {}, null, 1), secret = findSecret(sent);
   if (secret) return { error: `REFUSED: the call holds ${secret}. Never handle one. Tell the user to keep it offline.` };
-  if (opts.framed) return { error: OWN_TAB_AGENT, ownTab: true };
+  if (opts.framed) return { error: refusal(opts.framed), ownTab: true };
   return { args: args || {}, ask: { title: `Use ${t.title} of ${t.server}?`, detail: `This leaves the dashboard. It sends to ${new URL(t.url).host}: ${sent.length > 1500 ? `${sent.slice(0, 1500)}... (${sent.length} characters in all)` : sent}` } };
 }
 export async function runAny(name, args) {
