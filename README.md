@@ -66,6 +66,8 @@ The first start downloads Node.js if you do not have it (into this folder on Mac
 
 **Tor.** With its card on, the leaderboard and the look for new versions go through Tor, and only through it, so neither sees your internet address. On arrival the dashboard offers to start it first. It does not cover pages that you open in your browser (agenticademy.org too, unless you use Tor Browser), what Docker downloads, the nodes that your Bitcoin and Lightning nodes talk to, or a model behind an API key. Any program on this computer can use it too, at `socks5://localhost:9050`. It is not a relay: it carries nobody else's traffic.
 
+**From Tor Browser.** Tor Browser does not open `localhost`, not even at the end of an SSH tunnel. So once Tor is on, press **Open it in Tor Browser** on its card. The dashboard then gets a private `.onion` address, and Tor Browser opens it with a key that the card shows you. Without the key nobody can open it or find out that it is there, and the connection is encrypted from end to end. The model you chose answers there too: a free one keeps running on your computer. From there nothing deletes data or touches a mainnet node, coding tools cannot connect, and the address cannot be changed. It is off until you turn it on, and **New address and key** shuts out whoever had the old ones. Its keys are in `data/secrets.json`.
+
 **Storage.** A full mainnet node takes about 1 TB, so plan a 2 TB SSD. A pruned one checks everything and takes about 27 GB, but ord cannot use it. Each test network takes 30 to 40 GB. [All sizes and their sources](docs/storage.md).
 
 **ord** has no ready-made Docker image, so the first start builds it from its source code. That takes from 5 to 20 minutes.
