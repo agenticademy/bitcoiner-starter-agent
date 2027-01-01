@@ -1,0 +1,21 @@
+The robot voice uses these programs, each under its own license. They are not in this repository: the dashboard
+downloads them only if someone asks for this voice, and a website built with `npm run practice` carries them.
+
+worker.js, phonemes.js
+  Part of Bitcoiner Starter Agent, under the GNU General Public License, version 3 or later, because they run
+  eSpeak NG: see COPYING.txt. The rest of this repository is a separate program under the MIT license (LICENSE)
+  and only exchanges messages with them.
+
+espeak-ng.js, espeak.pack
+  eSpeak NG, in the build of the Echogarden project (@echogarden/espeak-ng-emscripten 0.3.5).
+  GNU General Public License, version 3 or later: see COPYING.txt.
+  Source: https://github.com/echogarden-project/espeak-ng-emscripten and
+  https://github.com/echogarden-project/espeak-ng (branch "fork").
+  espeak-ng.js is unchanged. espeak.pack holds the unchanged data files for English, Spanish, French and
+  Portuguese, taken out of that build's espeak-ng.data by pack() in src/voice.js.
+
+ort.wasm.min.mjs, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm
+  ONNX Runtime Web 1.31.1, by Microsoft. MIT. https://github.com/microsoft/onnxruntime
+
+Kokoro-82M, by hexgrad, in the ONNX version of onnx-community. Apache License 2.0.
+  Downloaded from https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX

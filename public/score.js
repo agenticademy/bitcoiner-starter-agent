@@ -54,7 +54,7 @@ function mine(pane) {
     el('ul.badges', score.achievements.map((a) => el(`li${a.has ? '.has' : ''}`, el('span.medal', { 'aria-hidden': 'true' }, a.has ? '✓' : a.goal || '·'), el('div', el('b', a.name), el('p', a.about),
       !a.has && a.days > 0 && el('p.way', `${a.days} of ${plural(a.goal, 'day')}`)), el('span.hide', a.has ? 'Earned' : 'Not yet')))),
     el('details', el('summary.muted', { style: 'cursor:pointer' }, 'How points work'), el('ul.rules',
-      el('li', 'A node earns its points when it starts, and again after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on a test network. Regtest and Tor earn none.'),
+      el('li', 'A node earns its points when it starts, and again after every whole day without a stop: 2 on mainnet and for the Nostr relay, 1 on a test network. Regtest, Tor, the practice federation and the mainnet Fedimint gateway earn none.'),
       el('li', 'A Bitcoin node that checks its whole chain, full or pruned, earns 10 more, once for each network.'),
       el('li', 'A stop starts the count of days again. A restart of up to an hour, for an update, does not.'),
       el('li', 'A start pays at most once a day for each node.'),
@@ -112,11 +112,11 @@ function member(pane, you) {
 
 // ---------------------------------------------------------------- sharing: ordinary links to each service's own page, nothing is sent before the user posts
 
-/** Handles only where they exist: both schools are on X under these names. */
+/** The handle only where it exists: the school is on X under this name. */
 export function shareText(s, onX = false) {
-  const schools = onX ? '@agenticademy and @CodeOrangeDevs' : 'Agenticademy and Code Orange';
+  const school = onX ? '@agenticademy' : 'Agenticademy';
   const run = s.best ? ` My longest run is ${plural(s.best, 'day')} without a stop.` : '';
-  return `I run my own nodes and help keep #Bitcoin and its networks up: ${plural(s.points, 'point')} so far.${run} Run yours with ${schools}.`;
+  return `I run my own nodes and help keep #Bitcoin and its networks up: ${plural(s.points, 'point')} so far.${run} Run yours with ${school}.`;
 }
 const q = (o) => new URLSearchParams(o).toString().replace(/\+/g, '%20');
 /** [name, address for a text, needs the text pasted?] */
@@ -132,7 +132,7 @@ export const SERVICES = [
 ];
 function share() {
   const start = shareText(score), text = el('textarea', { rows: 4, value: start, 'aria-label': 'Your post' }), note = el('p.small', { role: 'status' });
-  // Untouched, the text for X gets the two accounts by their names there.
+  // Untouched, the text for X gets the account by its name there.
   const words = (name) => (name === 'X' && text.value === start ? shareText(score, true) : text.value.trim());
   const open = ([name, link, paste]) => async () => {
     window.open(link(words(name)), '_blank', 'noopener');

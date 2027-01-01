@@ -10,6 +10,8 @@ import { TOOLS } from '../src/agent/tools.js';
 import { aboutUser, changeMemory, chatOf, forget as forgetMemory, keep, memoryView, rememberFrom } from '../src/memory.js';
 import { NodeError, snapshot } from '../src/nodes.js';
 import { achievementsOf, emptyBook } from '../src/score-rules.js';
+import { setNoRealMoney } from './stand-ins.js';
+import { risksOf, visible } from '../src/realmoney.js';
 import { RPC, riskFor } from '../src/rpc/index.js';
 import { connectLocal, disconnectLocal, localState, offers, onLocal, removeLocal, stopLocal } from './model.js';
 import { phrases } from './phrases.js';
@@ -47,10 +49,10 @@ export function startLocal(id, file) {
 }
 
 const GET = {
-  '/api/status': async () => ({ ...(await snapshot(1000)), next: {}, model: modelInfo(), approvals: [] }),
+  '/api/status': async () => ({ ...visible(await snapshot(1000)), next: {}, model: modelInfo(), approvals: [] }),
   '/api/catalog': async () => ({
     kinds: KINDS, networks: NETWORKS, goals: GOALS, tuning: Object.fromEntries(Object.entries(TUNING).map(([k, { args, ...t }]) => [k, t])),
-    nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, defaultMode: n.defaultMode, needs: n.needs, modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
+    nodes: NODES.map((n) => ({ id: n.id, label: n.label, kind: n.kind, network: n.network, defaultMode: n.defaultMode, needs: n.needs, risks: risksOf(n), modes: Object.fromEntries(Object.entries(n.modes).map(([k, { args, ...m }]) => [k, m])) })),
   }),
   '/api/methods': async (q) => ({ version: RPC[q.kind].version, methods: RPC[q.kind].methods.map((m) => ({ ...m, risk: riskFor(q.kind, m.name) })) }),
   '/api/models': async () => ({ offers: await offers(), ...modelInfo(), harnesses: [], providers: (await keys()).providers() }),
@@ -65,6 +67,7 @@ const POST = {
   '/api/memory': async ({ on, about }) => { if (about && findSecret(String(about))) throw new NodeError('That looks like a secret, so I did not save it.'); return changeMemory({ on, about }); },
   '/api/memory/forget': async ({ id }) => { for (const c of id ? [{ id }] : memoryView().chats) await graph.checkpointer.deleteThread(c.id); return forgetMemory(id); },
   '/api/board/refresh': async () => board(true),
+  '/api/real-money': async ({ hide }) => { setNoRealMoney(hide); return { hidden: hide === true }; },
   '/api/act': elsewhere,
   '/api/call': elsewhere,
   '/api/tools/connect': async (b) => connectServer(b),

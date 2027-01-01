@@ -37,7 +37,7 @@ const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((f) => 
 const hash = createHash('sha256');
 for (const f of files(OUT)) hash.update(path.relative(OUT, f).split(path.sep).join('/')).update(readFileSync(f));
 writeFileSync(to('package.json'), `${JSON.stringify({
-  name: NAME, version, description, license, type: 'module', engines, build: hash.digest('hex').slice(0, 12),
+  name: NAME, version, description, license: `${license} AND GPL-3.0-or-later`, type: 'module', engines, build: hash.digest('hex').slice(0, 12),
   bin: { [NAME]: 'bin/start.cjs' },
   repository: { type: 'git', url: 'git+https://github.com/agenticademy/bitcoiner-starter-agent.git' },
   homepage: 'https://github.com/agenticademy/bitcoiner-starter-agent#readme', bugs: 'https://github.com/agenticademy/bitcoiner-starter-agent/issues',

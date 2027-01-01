@@ -3,7 +3,8 @@
 // and counts by its own clock. Change both together.
 //
 // A node earns its daily points when it starts and again after every whole day without a stop:
-// 2 on mainnet, 1 on a test network, 0 on regtest. A Bitcoin node that finishes checking its chain
+// 2 on mainnet, 1 on a test network, 0 on regtest. The Fedimint gateway earns nothing on mainnet: points must never be
+// a reason to put money at risk for others. The practice federation, which only serves the gateway, earns nothing. A Bitcoin node that finishes checking its chain
 // earns 10 more, once per network.
 export const HOUR = 3600_000, DAY = 24 * HOUR;
 export const SYNC_POINTS = 10;
@@ -15,6 +16,7 @@ const SAME = 5 * 60_000; // two readings of one start time can differ by a littl
 export function weightOf(id) {
   if (id === 'nostr-relay') return 2;
   const network = /^(?:btc|lnd|ord)-(mainnet|signet|testnet4)$/.exec(id)?.[1];
+  if (/^(?:gateway|cashu|ark)-signet$/.test(id)) return 1;
   return network ? (network === 'mainnet' ? 2 : 1) : 0;
 }
 export const SYNC_NETWORKS = ['mainnet', 'signet', 'testnet4'];

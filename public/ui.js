@@ -57,6 +57,12 @@ dialog?.addEventListener('close', () => { const f = onClose; onClose = null; f?.
 $('#dialog-close')?.addEventListener('click', closeDialog);
 dialog?.addEventListener('click', (e) => { if (e.target === dialog) closeDialog(); });
 
+/** Real money: what can go wrong, and a tick that the person puts themselves. onTick(true or false). */
+export function riskBox(risks, onTick) {
+  return el('div.risks', { role: 'group', 'aria-label': 'Risks of real money' }, el('strong', 'Real money: read this first'), el('ul', risks.map((r) => el('li', r))),
+    el('label.check', el('input', { type: 'checkbox', onchange: (e) => onTick(e.target.checked) }), el('span', 'I have read this and I accept the risks')));
+}
+
 export const ownTabLink = (cls = '') => el(`a.button${cls}`, { href: ownTab, target: '_blank' }, 'Open in its own tab');
 export const alertBox = (e) => (e.ownTab && framed ? el('div.warn', { role: 'alert' }, el('p', e.message), el('div.end', ownTabLink('.primary'))) : el('div.alert', { role: 'alert' }, e.message || String(e), e.command && command(e.command)));
 

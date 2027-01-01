@@ -39,4 +39,4 @@ The dashboard listens on this computer only. Once a day, after you start your fi
 
 The server and the command are two readable files, `src/server.js` and `src/cli.js`, built from [the source on GitHub](https://github.com/agenticademy/bitcoiner-starter-agent) with `npm run package`. The libraries are inside them, with their licenses in `LICENSES.txt`, so npm downloads nothing else and runs no install script. What the agent can and cannot do is in the [README of the project](https://github.com/agenticademy/bitcoiner-starter-agent#what-the-agent-can-and-cannot-do).
 
-[MIT](LICENSE)
+[MIT](LICENSE), except `worker.js` and `phonemes.js` in `public/robot-voice`, which are under the GPL 3: see `NOTICE.txt` there

@@ -47,6 +47,15 @@ test('a yes runs it once', async () => {
   await p.turn({ decisions: { [p.events.find((e) => e.type === 'approval').asks[0].id]: 'yes' } });
   assert.equal(p.ran.length, 1);
 });
+test('real money needs the risks accepted, and a plain yes does not run it', async () => {
+  for (const [said, runs] of [['yes', 0], ['accepted', 1]]) {
+    const p = play(scripted(call('start_node', { node: 'btc-mainnet' }), 'Fine.'), { ask: () => ({ title: 'Start?', risks: ['It is real money.'] }) });
+    await p.turn({ text: 'start it' });
+    const [a] = p.events.find((e) => e.type === 'approval').asks; assert.deepEqual(a.risks, ['It is real money.']);
+    await p.turn({ decisions: { [a.id]: said } });
+    assert.equal(p.ran.length, runs, said);
+  }
+});
 test('writing something else while an approval waits cancels it', async () => {
   const p = play(scripted(call('delete_node_data', { node: 'btc-signet' }), 'Hello.'), { ask: (n) => (n === 'delete_node_data' ? { title: 'Delete?' } : null) });
   await p.turn({ text: 'delete it' });

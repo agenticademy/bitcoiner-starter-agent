@@ -1,0 +1,68 @@
+{
+ "version": "gateway-cli",
+ "methods": [
+  {
+   "name": "info",
+   "group": "Gateway",
+   "usage": "info",
+   "about": "The communities the gateway serves, its fees for each, and whether it reaches Lightning.",
+   "risk": "read"
+  },
+  {
+   "name": "get-balances",
+   "group": "Gateway",
+   "usage": "get-balances",
+   "about": "What the gateway holds: ecash of each community, and the sats in the channels of LND.",
+   "risk": "read"
+  },
+  {
+   "name": "payment-summary",
+   "group": "Gateway",
+   "usage": "payment-summary",
+   "about": "How many payments it moved in the last day, how fast, and the fees it earned.",
+   "risk": "read"
+  },
+  {
+   "name": "connect-fed",
+   "group": "Communities",
+   "usage": "connect-fed <invite code>",
+   "about": "Joins a community, so that its members can pay and get paid over Lightning through this gateway.",
+   "risk": "user"
+  },
+  {
+   "name": "leave-fed",
+   "group": "Communities",
+   "usage": "leave-fed --federation-id <id>",
+   "about": "Leaves a community. Take its ecash out first.",
+   "risk": "user"
+  },
+  {
+   "name": "cfg",
+   "group": "Communities",
+   "usage": "cfg <command>",
+   "about": "Shows or changes the fees for each community.",
+   "risk": "user"
+  },
+  {
+   "name": "ecash pegin",
+   "group": "Money",
+   "usage": "ecash pegin --federation-id <id>",
+   "about": "Gives an address of a community. On-chain coins sent there become ecash of the gateway, which it needs before members can receive.",
+   "risk": "user"
+  },
+  {
+   "name": "ecash pegout",
+   "group": "Money",
+   "usage": "ecash pegout --federation-id <id> --address <address> --amount <sats>",
+   "about": "Turns ecash back into on-chain coins.",
+   "risk": "user"
+  },
+  {
+   "name": "seed",
+   "group": "Keys",
+   "usage": "seed",
+   "about": "Shows the seed words of the gateway, which can recover its ecash. Only for paper, never for a screen that others see.",
+   "risk": "user"
+  }
+ ]
+}

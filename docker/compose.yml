@@ -16,7 +16,7 @@ x-bitcoin: &bitcoin
   logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
 
 x-lnd: &lnd
-  image: ${LND_IMAGE:-lightninglabs/lnd:v0.22.0-beta@sha256:eb31adb18f542bf595e0b6bb8b21c7542efe97ea1b23aea8dc29f16bb8743628}
+  image: ${LND_IMAGE:-lightninglabs/lnd:v0.21.8-beta@sha256:f17b2944b1b76396cccbe58feac469b6cefb5f407557ac77f0880f136fb935f9}
   restart: unless-stopped
   stop_grace_period: 2m
   logging: *logging
@@ -26,6 +26,34 @@ x-ord: &ord
   image: bitcoiner/ord:${ORD_VERSION:-0.29.2}
   restart: unless-stopped
   stop_grace_period: 5m
+  logging: *logging
+
+x-federation: &federation
+  image: ${FEDERATION_IMAGE:-fedimint/fedimintd:v0.13.1@sha256:e4cd6c5589d0f8d615644bc17b72abefbcf66bb90194604960ac0e8cefde112d}
+  entrypoint: ["bash", "/run.sh"]
+  restart: unless-stopped
+  stop_grace_period: 1m
+  logging: *logging
+
+x-gateway: &gateway
+  image: ${GATEWAY_IMAGE:-fedimint/gatewayd:v0.13.1@sha256:bad6609dcb9f2df76faeba197fd408aae9540b1257f65cff0176a738528908eb}
+  entrypoint: ["bash", "/run.sh"]
+  restart: unless-stopped
+  stop_grace_period: 2m # it finishes the payments on their way
+  logging: *logging
+
+x-cashu: &cashu
+  image: ${CASHU_IMAGE:-cashubtc/mintd:0.18.9@sha256:2801c20cc7a2d3429643cd719114fd9147c947a8d3b808691bc33021f3397784}
+  entrypoint: ["sh", "/run.sh"]
+  restart: unless-stopped
+  logging: *logging
+
+x-ark: &ark
+  image: ${ARK_IMAGE:-secondark/captaind:0.9.3@sha256:258862cde0089fbd64c97c32b14b46afa1728cdcb3ac8e588b9d848688863585}
+  platform: linux/amd64 # the only one Second publishes. A Mac with Apple silicon runs it emulated
+  entrypoint: ["sh", "/run.sh"]
+  restart: unless-stopped
+  stop_grace_period: 1m
   logging: *logging
 
 services:
@@ -175,6 +203,83 @@ services:
     volumes: ["tor:/var/lib/tor"]
     ports: ["127.0.0.1:${TOR_PORT:-9050}:9050"]
 
+  # ------------------------------------------------------------------ Fedimint
+  # Start these from the dashboard: it sets them up, and gives the gateway a credential of LND that pays over
+  # Lightning and cannot spend on-chain coins. Their passwords are made inside and stay in their volumes.
+  # The regtest ones are for tools/smoke.js. The page does not show them.
+  #
+  # The practice federation has one guardian and lives inside Docker's own network, so nobody else can join it.
+  federation-regtest:
+    <<: *federation
+    environment: {
+      NAME: Practice community, FM_BITCOIN_NETWORK: regtest, COOKIE: /bitcoin/regtest/.cookie, FM_BITCOIND_URL: "http://btc-regtest:18443",
+      FM_ENABLE_IROH: "false", FM_BIND_P2P: "0.0.0.0:8173", FM_P2P_URL: "fedimint://federation-regtest:8173",
+      FM_BIND_API: "0.0.0.0:8174", FM_API_URL: "ws://federation-regtest:8174", FM_BIND_UI: "0.0.0.0:8175" }
+    volumes: ["federation-regtest:/data", "btc-regtest:/bitcoin:ro", "./fedimint/federation.sh:/run.sh:ro", "./fedimint/cookie.sh:/cookie.sh:ro", "./fedimint/cli.sh:/cli.sh:ro"]
+    ports: ["127.0.0.1:${FEDERATION_REGTEST_PORT:-8174}:8175"]
+
+  federation-signet:
+    <<: *federation
+    environment: {
+      NAME: Practice community, FM_BITCOIN_NETWORK: signet, FM_ESPLORA_URL: "https://blockstream.info/signet/api",
+      FM_ENABLE_IROH: "false", FM_BIND_P2P: "0.0.0.0:8173", FM_P2P_URL: "fedimint://federation-signet:8173",
+      FM_BIND_API: "0.0.0.0:8174", FM_API_URL: "ws://federation-signet:8174", FM_BIND_UI: "0.0.0.0:8175" }
+    volumes: ["federation-signet:/data", "./fedimint/federation.sh:/run.sh:ro", "./fedimint/cookie.sh:/cookie.sh:ro", "./fedimint/cli.sh:/cli.sh:ro"]
+    ports: ["127.0.0.1:${FEDERATION_SIGNET_PORT:-8175}:8175"]
+
+  # The gateway of mainnet needs no open port: communities reach it over Iroh, with connections that it opens itself.
+  gateway-regtest:
+    <<: *gateway
+    environment: {
+      LND_HOST: lnd-regtest, FM_GATEWAY_NETWORK: regtest, COOKIE: /bitcoin/regtest/.cookie, FM_BITCOIND_URL: "http://btc-regtest:18443",
+      FM_GATEWAY_API_ADDR: "http://gateway-regtest:8176" }
+    volumes: ["gateway-regtest:/data", "btc-regtest:/bitcoin:ro", "./fedimint/gateway.sh:/run.sh:ro", "./fedimint/cookie.sh:/cookie.sh:ro", "./fedimint/cli.sh:/cli.sh:ro"]
+    ports: ["127.0.0.1:${GATEWAY_REGTEST_PORT:-8178}:8176"]
+
+  gateway-signet:
+    <<: *gateway
+    environment: {
+      LND_HOST: lnd-signet, FM_GATEWAY_NETWORK: signet, FM_ESPLORA_URL: "https://blockstream.info/signet/api",
+      FM_GATEWAY_API_ADDR: "http://gateway-signet:8176" }
+    volumes: ["gateway-signet:/data", "./fedimint/gateway.sh:/run.sh:ro", "./fedimint/cookie.sh:/cookie.sh:ro", "./fedimint/cli.sh:/cli.sh:ro"]
+    ports: ["127.0.0.1:${GATEWAY_SIGNET_PORT:-8177}:8176"]
+
+  gateway-mainnet:
+    <<: *gateway
+    command: ${GATEWAY_MAINNET_ARGS:---cap 100000}
+    environment: {
+      LND_HOST: lnd-mainnet, FM_GATEWAY_NETWORK: bitcoin, FM_ESPLORA_URL: "https://blockstream.info/api",
+      FM_GATEWAY_IROH_LISTEN_ADDR: "0.0.0.0:8179" }
+    volumes: ["gateway-mainnet:/data", "./fedimint/gateway.sh:/run.sh:ro", "./fedimint/cookie.sh:/cookie.sh:ro", "./fedimint/cli.sh:/cli.sh:ro"]
+    ports: ["127.0.0.1:${GATEWAY_MAINNET_PORT:-8176}:8176"]
+
+  # ------------------------------------------------------------------ Cashu
+  cashu-regtest:
+    <<: *cashu
+    environment: { LND_HOST: lnd-regtest, NAME: Practice mint, PORT: "${CASHU_REGTEST_PORT:-3339}" }
+    volumes: ["cashu-regtest:/data", "./cashu/run.sh:/run.sh:ro"]
+    ports: ["127.0.0.1:${CASHU_REGTEST_PORT:-3339}:3338"]
+
+  cashu-signet:
+    <<: *cashu
+    environment: { LND_HOST: lnd-signet, NAME: Practice mint, PORT: "${CASHU_SIGNET_PORT:-3338}" }
+    volumes: ["cashu-signet:/data", "./cashu/run.sh:/run.sh:ro"]
+    ports: ["127.0.0.1:${CASHU_SIGNET_PORT:-3338}:3338"]
+
+  # ------------------------------------------------------------------ Ark
+  # Needs its Bitcoin node in full mode with the transaction index.
+  ark-regtest:
+    <<: *ark
+    environment: { NETWORK: regtest, BITCOIN: "http://btc-regtest:18443", COOKIE: /bitcoin/regtest/.cookie }
+    volumes: ["ark-regtest:/data", "btc-regtest:/bitcoin:ro", "./ark/run.sh:/run.sh:ro", "./ark/captaind.toml:/captaind.toml:ro", "./ark/watchmand.toml:/watchmand.toml:ro"]
+    ports: ["127.0.0.1:${ARK_REGTEST_PORT:-3536}:3535"]
+
+  ark-signet:
+    <<: *ark
+    environment: { NETWORK: signet, BITCOIN: "http://btc-signet:38332", COOKIE: /bitcoin/signet/.cookie }
+    volumes: ["ark-signet:/data", "btc-signet:/bitcoin:ro", "./ark/run.sh:/run.sh:ro", "./ark/captaind.toml:/captaind.toml:ro", "./ark/watchmand.toml:/watchmand.toml:ro"]
+    ports: ["127.0.0.1:${ARK_SIGNET_PORT:-3535}:3535"]
+
 volumes:
   btc-mainnet:
   btc-signet:
@@ -190,3 +295,12 @@ volumes:
   ord-regtest:
   nostr-relay:
   tor:
+  federation-regtest:
+  federation-signet:
+  gateway-regtest:
+  gateway-signet:
+  gateway-mainnet:
+  cashu-regtest:
+  cashu-signet:
+  ark-regtest:
+  ark-signet:

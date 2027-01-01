@@ -14,6 +14,8 @@ Figures from December 2026. The dashboard uses the ones in the "We plan" column 
 | ord testnet4, signet | runes, addresses, sats | 5, 8, 30 GB | **Our estimate.** No published size. |
 | Nostr relay | | 1 GB | **Our estimate.** It grows with what you store. |
 | Tor | | 0.1 GB | **Our estimate.** |
+| Cashu mint, Fedimint | | 0.2 GB, 1 GB each | **Our estimate.** They grow with use. |
+| Ark server | | 1.5 GB | **Our estimate,** plus Bitcoin signet in full mode. |
 | Regtest | | 0.1 GB | Measured: a few MB. |
 
 Bitcoin mainnet grows about 7 GB a month (83 GB in the last year, [blockchain.com](https://www.blockchain.com/explorer/charts/blocks-size)).

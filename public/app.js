@@ -1,9 +1,10 @@
 // The page: node cards around the agent, refreshed every few seconds.
-import { $, ago, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, gb, lasts, num, openDialog, ownTabLink, sats, setDialog, stepper } from './ui.js';
+import { $, ago, alertBox, api, busy, bytes, closeDialog, command, copyButton, el, gb, lasts, num, openDialog, ownTabLink, riskBox, sats, setDialog, stepper } from './ui.js';
 import { initAgent, setAgentStatus, showApprovals, showDraft, showExternal, talkingAbout } from './agent.js';
 import { openModel, updateModel } from './model.js';
 import { walletButtons } from './wallet.js';
 import { initMemory } from './memory.js';
+import { onionDialog } from './onion.js';
 import { drawScore, newAchievement } from './score.js';
 import { startCharacter } from './character.js';
 import { refreshTools } from './tools.js';
@@ -14,9 +15,13 @@ import { framed, practice, server, setSites, started, tellReady } from './site.j
 export let status = null;
 export let catalog = null;
 const STATE = { ok: 'Synced', syncing: 'Syncing', starting: 'Starting', stopping: 'Stopping', attention: 'Needs a look', error: 'Problem', wallet: 'Needs you', off: 'Off' };
-const stateText = (n) => (n.kind === 'tor' && n.state === 'ok' ? 'Connected' : n.kind === 'nostr' && n.state === 'ok' ? 'Online' : n.network === 'regtest' && n.state === 'ok' ? 'Running' : STATE[n.state]);
-const SIDES = { left: ['bitcoin', 'nostr', 'tor'], right: ['lightning', 'ord'] };
-const INFO = { bitcoin: 'Bitcoin', lightning: 'Lightning', ord: 'ord', nostr: 'Nostr', tor: 'Tor' };
+const FINE = { tor: 'Connected', nostr: 'Online', federation: 'Running', gateway: 'Running', cashu: 'Running', ark: 'Running' };
+const stateText = (n) => (n.state !== 'ok' ? STATE[n.state] : FINE[n.kind] || (n.network === 'regtest' ? 'Running' : STATE.ok));
+const canOwn = (n) => catalog.kinds[n.kind].own;
+const SIDES = { left: ['bitcoin', 'nostr', 'tor', 'federation', 'gateway'], right: ['lightning', 'ord', 'cashu', 'ark'] };
+const INFO = { bitcoin: 'Bitcoin', lightning: 'Lightning', ord: 'ord', nostr: 'Nostr', tor: 'Tor', federation: 'Fedimint community', gateway: 'Fedimint gateway', cashu: 'Cashu', ark: 'Ark' };
+const about = (href, name) => el('a', { href, target: '_blank', rel: 'noopener' }, name);
+const theirs = (...rest) => el('p.muted.small', ...rest, ' Independent software: its makers do not run or endorse this dashboard.');
 const lower = (t) => t[0].toLowerCase() + t.slice(1); // keeps names like Bitcoin as they are
 
 // ---------------------------------------------------------------- cards
@@ -48,6 +53,25 @@ const BODY = {
   tor: (n) => n.connectedTor && [
     el('dl.facts', fact('Received', bytes(n.readBytes)), fact('Sent', bytes(n.writtenBytes)), fact('Address', `socks5://localhost:${n.port}`), fact('Software', n.version)),
     el('p.note', 'The leaderboard and the look for new versions go through it. Your other nodes and your browser do not.'),
+    n.far ? el('p.note', 'You are here through its private address.') : el('div.actions', el('button', { onclick: onionDialog }, n.onion ? 'Its address for Tor Browser' : 'Open it in Tor Browser')),
+  ],
+  federation: (n) => n.name && [
+    el('dl.facts', fact('Name', n.name), fact('Guardians', `${n.guardians}, on this computer`)),
+    el('p.note', 'Only for practice: one guardian holds all its test coins, and nobody outside this computer can join.'), theirs(about('https://fedimint.org', 'About Fedimint'), '.'),
+  ],
+  gateway: (n) => n.communities && [
+    el('p.height', num(n.channelSat + n.ecashSat), el('small', `sats it can reach${n.network === 'mainnet' ? '' : ', play money'}`)),
+    el('dl.facts', fact('In channels', sats(n.channelSat)), fact('In ecash', sats(n.ecashSat)), n.settings?.cap_sat && fact('Stops above', sats(n.settings.cap_sat)), fact('Serves', n.communities.join(', ') || 'nobody yet')),
+    theirs(about('https://fedimint.org', 'About Fedimint'), '.'),
+  ],
+  cashu: (n) => n.name && [
+    el('dl.facts', fact('Name', n.name), fact('Address', `http://localhost:${n.port}`), fact('Software', n.version)),
+    el('p.note', `Add that address as a mint in a Cashu wallet on this computer. It gives out ecash for test coins once ${catalog.nodes.find((x) => x.id === n.id).needs} has a channel that can receive.`), theirs(about('https://cashu.space', 'About Cashu'), '.'),
+  ],
+  ark: (n) => n.name && [
+    el('p.height', num(n.balanceSat), el('small', 'sats of play money')),
+    el('dl.facts', fact('Address', `http://localhost:${n.port}`)),
+    el('p.note', 'For Ark wallets made by Second, on this computer.'), theirs(about('https://second.tech', 'About Second and Ark'), '.'),
   ],
 };
 
@@ -58,6 +82,10 @@ const FIGURE = {
   ord: (n) => n.height !== undefined && num(n.height),
   nostr: () => false,
   tor: () => false,
+  federation: () => false,
+  gateway: (n) => n.communities && [num(n.channelSat + n.ecashSat), el('small', ' sats')],
+  cashu: () => false,
+  ark: (n) => n.balanceSat !== undefined && [num(n.balanceSat), el('small', ' sats')],
 };
 const URGENT = ['attention', 'error', 'wallet'];
 /** The line that always shows: name, and either its number or, when it is not fine, what is up with it. */
@@ -87,15 +115,16 @@ function card(n) {
       [el('button', { onclick: () => methods(n) }, 'Methods'), el('button.quiet', { onclick: async () => { await api('/api/disconnect', { node: n.id }); refresh(); } }, 'Disconnect')]);
   }
   const run = n.container === 'running' || n.container === 'restarting';
-  return make(n.network === 'mainnet' && n.kind === 'lightning' && el('span.real', 'real money'), null,
+  return make(n.network === 'mainnet' && ['lightning', 'gateway'].includes(n.kind) && el('span.real', 'real money'), null,
     [BODY[n.kind](n),
       n.note && el('p.note', n.note),
       n.state === 'wallet' && command(`docker exec -it bitcoiner-${n.id}-1 lncli --network=${n.network} ${n.wallet === 'LOCKED' ? 'unlock' : 'create'}`),
       n.job && !n.job.done && n.job.line && el('p.note.mono', n.job.line)],
     [n.kind === 'lightning' && n.height !== undefined && walletButtons(n),
-      n.state === 'starting' || n.state === 'stopping' ? null : run ? act('stop_node', 'Stop') : act('start_node', 'Start'),
+      n.state === 'stopping' || (n.job && !n.job.done) ? null : run ? act('stop_node', 'Stop') : act('start_node', 'Start'),
       n.id === 'btc-regtest' && n.state === 'ok' && el('button', { onclick: (e) => action('mine_practice_blocks', { count: n.blocks < 101 ? 101 : 1 }, e.currentTarget) }, n.blocks < 101 ? 'Mine 101 blocks' : 'Mine a block'),
       n.kind === 'ord' && n.height !== undefined && el('a.button', { href: `http://localhost:${n.port}`, target: '_blank', rel: 'noopener' }, 'Open explorer'),
+      n.kind === 'gateway' && n.state === 'ok' && el('button', { onclick: () => joinDialog(n) }, 'Join a community'),
       n.state === 'error' && el('button', { onclick: () => talkingAbout(`What is wrong with ${n.id}, and how do I fix it?`) }, 'Ask the agent'),
       menu()]);
 }
@@ -108,7 +137,9 @@ function drawSide(id) {
   const side = $(`#${id}`);
   for (const kind of SIDES[id]) {
     let group = $(`#group-${kind}`);
+    if (group) for (const c of group.querySelectorAll('.card')) if (!status.nodes.some((n) => `card-${n.id}` === c.id)) { drawn.delete(c.id.slice(5)); c.remove(); } // hidden now
     if (!group) { group = el('div.group', { id: `group-${kind}` }, el('h2', INFO[kind], el('span', catalog.kinds[kind].about))); side.append(group); }
+    group.hidden = !listed(kind).length;
     for (const [i, n] of listed(kind).entries()) {
       const key = JSON.stringify([n.state === 'off' ? { ...n, startedAt: 0 } : { ...n, uptime: 0, tipAge: Math.floor((n.tipAge || 0) / 60) }, i]);
       const old = $(`#card-${n.id}`), place = () => group.children[i + 1];
@@ -199,7 +230,7 @@ export async function action(tool, args, button) {
   try {
     if (button) button.disabled = true;
     let r = await api('/api/act', { tool, args });
-    if (r.ask) { if (!(await confirm(r.ask))) return null; r = await api('/api/act', { tool, args, yes: true }); }
+    if (r.ask) { if (!(await confirm(r.ask))) return null; r = await api('/api/act', { tool, args, yes: true, accepted: !!r.ask.risks }); }
     refresh();
     return r.text;
   } catch (e) {
@@ -212,24 +243,48 @@ export async function action(tool, args, button) {
 function confirm(ask) {
   return new Promise((resolve) => {
     let said = false;
-    const yes = el(ask.danger ? 'button.danger' : 'button.primary', { disabled: !!ask.type, onclick: () => { said = true; closeDialog(); } }, ask.type ? 'Delete it' : 'Yes, do it');
-    openDialog(ask.title, [el('p', ask.detail), ask.type && el('label.field', `Type ${ask.type} to confirm`, el('input', { type: 'text', autocomplete: 'off', oninput: (e) => { yes.disabled = e.target.value.trim() !== ask.type; } })),
+    const yes = el(ask.danger ? 'button.danger' : 'button.primary', { disabled: !!(ask.type || ask.risks), onclick: () => { said = true; closeDialog(); } }, ask.type ? 'Delete it' : ask.yes || 'Yes, do it');
+    openDialog(ask.title, [ask.detail && el('p', ask.detail), ask.risks && riskBox(ask.risks, (on) => { yes.disabled = !on; }), ask.type && el('label.field', `Type ${ask.type} to confirm`, el('input', { type: 'text', autocomplete: 'off', oninput: (e) => { yes.disabled = e.target.value.trim() !== ask.type; } })),
       el('div.end', el('button', { onclick: closeDialog }, 'Cancel'), yes)], { closed: () => resolve(said) });
   });
 }
 
-function startFlow(n, button) {
-  if (practice) { practice.guide.start(n.label); return; }
+/** The gateway starts to pay for a community, so a person pastes its invite code and, on mainnet, accepts the risks. */
+function joinDialog(n) {
+  const risks = catalog.nodes.find((x) => x.id === n.id).risks?.pay, spot = el('div'), invite = el('input', { type: 'text', spellcheck: false, autocomplete: 'off', placeholder: 'fed1...' });
+  const go = el('button.primary', { disabled: !!risks, onclick: (e) => busy(e.currentTarget, 'Joining', async () => {
+    const r = await api('/api/gateway/join', { node: n.id, invite: invite.value, accepted: !!risks });
+    refresh();
+    openDialog(`It joined ${r.name}`, [el('p', 'Its members can now receive over Lightning once the gateway has ecash there, and pay when the gateway has sats in its channels.'), el('p.muted', 'To give it ecash: ⋯, Methods, "ecash pegin".'), el('div.end', el('button.primary', { onclick: closeDialog }, 'Done'))]);
+  }, spot) }, 'Join');
+  openDialog('Join a community', [
+    el('p', 'Paste the invite code of a Fedimint community. Your gateway then moves payments between its members and the Lightning network, and keeps the fees.'),
+    el('label.field', 'Invite code', invite), risks && riskBox(risks, (on) => { go.disabled = !on; }), spot, el('div.end', el('button', { onclick: closeDialog }, 'Cancel'), go)]);
+}
+
+async function startFlow(n, button) {
+  if (practice) {
+    const risks = catalog.nodes.find((x) => x.id === n.id).risks?.start;
+    if (!risks || await confirm({ title: `Before you set up ${n.label}`, risks, yes: 'Go on' })) practice.guide.start(n.label);
+    return;
+  }
   if (status.docker.state !== 'running') { openDialog('Docker comes first', [el('p', status.next.text || 'Every node runs in Docker, and Docker is not running yet.'), el('p.muted', `Follow the step "${status.next.title}" in the center of the page.`)]); return; }
   const def = catalog.nodes.find((x) => x.id === n.id), modes = Object.entries(def.modes);
-  if (n.hasData || modes.length === 1) { action('start_node', { node: n.id }, button); return; }
+  if (n.hasData || (modes.length === 1 && !def.needs)) { action('start_node', { node: n.id }, button); return; }
   let mode = n.mode;
   const spot = el('div');
   const go = el('button.primary', { onclick: async () => { closeDialog(); await action('start_node', { node: n.id, mode }); } }, 'Start');
   openDialog(`Start ${n.label}`, [
     el('p.muted', `${catalog.networks[n.network]?.label || 'This'} is ${catalog.networks[n.network]?.about || (n.kind === 'tor' ? 'a door to the Tor network for this computer' : 'a relay for this computer')}.`),
-    ...modes.map(([id, m]) => el('label.check', el('input', { type: 'radio', name: 'mode', checked: id === mode, onchange: () => { mode = id; } }), el('span', el('b', m.label), ` ${m.estimate ? 'about ' : ''}${gb(m.sizeGB)}`, el('br'), el('span.muted', `${m.about[0].toUpperCase()}${m.about.slice(1)}.${m.needsNode && def.needs ? ` Starts ${def.needs} too.` : ''}`)))),
+    ...modes.map(([id, m]) => el('label.check', modes.length > 1 && el('input', { type: 'radio', name: 'mode', checked: id === mode, onchange: () => { mode = id; } }), el('span', el('b', m.label), ` ${m.estimate ? 'about ' : ''}${gb(m.sizeGB)}`, el('br'), el('span.muted', `${m.about[0].toUpperCase()}${m.about.slice(1)}.${m.needsNode && def.needs ? alsoStarts(n, def) : ''}`)))),
     spot, el('div.end', el('button', { onclick: closeDialog }, 'Cancel'), go)]);
+}
+
+/** What else a start brings: the nodes it needs that are off, and the chain when that is big. */
+function alsoStarts(n, def) {
+  if (n.kind === 'gateway' && n.network === 'mainnet') return ` ${def.needs} has to run already, with its wallet open.`;
+  const off = [def.needs, ...(def.with || [])].map((id) => status.nodes.find((x) => x.id === id)).filter((x) => x?.state === 'off'), chain = off.find((x) => x.kind === 'bitcoin' && !x.hasData);
+  return off.length ? ` Starts ${off.map((x) => x.id).join(' and ')} too${chain && n.network !== 'regtest' ? `, whose blocks take about ${gb(catalog.nodes.find((x) => x.id === chain.id).modes.full.sizeGB)}` : ''}.` : '';
 }
 
 function options(n) {
@@ -239,11 +294,11 @@ function options(n) {
   const field = (name, input, setting) => el('div.end', { style: 'justify-content:stretch;align-items:end;flex-wrap:nowrap' }, el('label.field', { style: 'flex:1' }, name, input), el('button', { onclick: (e) => change(setting, input.value, e.currentTarget) }, 'Save'));
   if (Object.keys(def.modes).length > 1) rows.push(field('Mode', el('select', Object.entries(def.modes).map(([id, m]) => el('option', { value: id, selected: id === n.mode }, `${m.label}, ${m.estimate ? 'about ' : ''}${gb(m.sizeGB)}`))), 'mode'));
   rows.push(field(`Port on this computer (${n.portUse})`, el('input', { type: 'number', value: n.port, min: 1024, max: 65535 }), 'port'));
-  for (const [k, t] of Object.entries(catalog.tuning)) if (k in (n.settings || {})) rows.push(field(`${{ dbcache: 'Cache', maxconnections: 'Most peers', prune_gb: 'Blocks to keep' }[k]}${t.unit ? `, in ${t.unit}` : ''}: ${t.about}`, el('input', { type: 'number', value: n.settings[k] ?? '', placeholder: 'automatic', min: t.min, max: t.max }), k));
+  for (const [k, t] of Object.entries(catalog.tuning)) if (k in (n.settings || {})) rows.push(field(`${{ dbcache: 'Cache', maxconnections: 'Most peers', prune_gb: 'Blocks to keep', cap_sat: 'Cap' }[k]}${t.unit ? `, in ${t.unit}` : ''}: ${t.about}`, el('input', { type: 'number', value: n.settings[k] ?? '', placeholder: 'automatic', min: t.min, max: t.max }), k));
   openDialog(n.label, [
     el('div.actions', el('button', { onclick: () => showLog(n) }, 'Read its log'), el('button', { onclick: () => methods(n) }, 'Methods'),
       n.container === 'running' && el('button', { onclick: () => { closeDialog(); action('restart_node', { node: n.id }); } }, 'Restart'),
-      n.state === 'off' && n.kind !== 'tor' && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
+      n.state === 'off' && canOwn(n) && el('button', { onclick: () => connectOwn(n) }, 'Connect one I already run'),
       n.hasData && el('button', { onclick: () => { closeDialog(); action('delete_node_data', { node: n.id }); } }, 'Delete its data')),
     ...rows, el('p.muted.small', `Service ${n.id} in docker/compose.yml. A running node restarts to use a new setting.`), spot]);
 }
@@ -285,12 +340,13 @@ function showFound(spot, r, where) {
     r.nodes.length ? el('ul.found', r.nodes.map((n) => el('li', el('span', el('b', n.label), el('span.muted', ` ${n.place}`)), el(`span.${n.state === 'free' ? 'ready' : 'off'}`, FOUND[n.state])))) : '',
     r.missed.length ? el('div', el('p.muted.small', 'I also saw these, but could not use them:'), el('ul.small', r.missed.map((m) => el('li', `${m.what}: ${m.why}`)))) : '',
     r.host && !go.hidden ? el('label.check', look, el('span', 'Connect new nodes there automatically next time')) : '',
+    r.hidden ? el('p.muted.small', `${r.hidden === 1 ? 'One mainnet node is' : `${r.hidden} mainnet nodes are`} left out, because No real money mode is on.`) : '',
     others ? el('label.check', swap, el('span', others === 1 ? 'Use this one on that card instead' : `Use these on those ${others} cards instead`)) : ''));
 }
 
 /** Connects one node by its address, on this computer or their home network. */
-function connectOwn(n = status.nodes.find((x) => x.id === 'btc-mainnet')) {
-  const spot = el('div'), { kind } = n, free = status.nodes.filter((x) => x.state === 'off' && x.kind !== 'tor');
+function connectOwn(n = status.nodes.find((x) => x.kind === 'bitcoin' && x.state === 'off') || status.nodes.find(canOwn)) {
+  const spot = el('div'), { kind } = n, free = status.nodes.filter((x) => x.state === 'off' && canOwn(x));
   const url = el('input', { type: 'text', spellcheck: false, value: `127.0.0.1:${kind === 'lightning' ? 8080 : catalog.nodes.find((x) => x.id === n.id).port}` });
   const user = el('input', { type: 'text', autocomplete: 'off', spellcheck: false }), password = el('input', { type: 'password', autocomplete: 'off' }), macaroon = el('input', { type: 'password', autocomplete: 'off', placeholder: '0201036c6e64...' });
   const go = (found) => (e) => busy(e.currentTarget, 'Trying it', async () => { await api('/api/connect', { node: n.id, url: url.value.trim(), found, user: user.value, password: password.value, macaroon: macaroon.value }); closeDialog(); refresh(); }, spot);
@@ -324,10 +380,11 @@ async function methods(n) {
   const list = el('div.methods'), out = el('div'), search = el('input', { type: 'search', placeholder: `Search ${all.length} methods`, oninput: () => fill() });
   const params = el('input', { type: 'text', placeholder: 'Parameters, separated by spaces' });
   let chosen = null;
-  const call = async (yes) => {
+  const call = async (yes, accepted) => {
     const words = (params.value.match(/'[^']*'|"[^"]*"|\{.*\}|\[.*\]|\S+/g) || []).map((w) => w.replace(/^(['"])(.*)\1$/, '$2'));
     try {
-      const r = await api('/api/call', { node: n.id, method: chosen.name, params: words, yes });
+      const r = await api('/api/call', { node: n.id, method: chosen.name, params: words, yes, accepted });
+      if (r.risks) { const show = el('button.primary', { disabled: true, onclick: () => call(false, true) }, 'Show command'); out.replaceChildren(riskBox(r.risks, (on) => { show.disabled = !on; }), el('div.end', show)); return; }
       if (r.terminal) out.replaceChildren(el('p.warn', 'This one can touch keys, coins or files, so run it yourself in a terminal:'), command(r.terminal));
       else if (r.ask) out.replaceChildren(el('div.warn', r.ask.detail), el('div.end', el('button.primary', { onclick: () => call(true) }, r.ask.title.replace('?', ''))));
       else { const text = typeof r.result === 'string' ? r.result : JSON.stringify(r.result, null, 2); out.replaceChildren(el('pre.out', text), el('div.end', copyButton(text))); }
@@ -356,7 +413,7 @@ async function planDialog() {
   };
   openDialog('What this computer can run', [
     el('p', 'What do you want to do? Pick any, most important first.'),
-    el('div.pills', Object.entries(catalog.goals).map(([id, g]) => el('button', { 'aria-pressed': 'false', title: g.why, onclick: (e) => { const on = !chosen.has(id); on ? chosen.add(id) : chosen.delete(id); e.currentTarget.setAttribute('aria-pressed', String(on)); draw(); } }, g.label))),
+    el('div.pills', Object.entries(catalog.goals).filter(([, g]) => g.nodes.every(([id]) => status.nodes.some((n) => n.id === id))).map(([id, g]) => el('button', { 'aria-pressed': 'false', title: g.why, onclick: (e) => { const on = !chosen.has(id); on ? chosen.add(id) : chosen.delete(id); e.currentTarget.setAttribute('aria-pressed', String(on)); draw(); } }, g.label))),
     el('label.field', 'If I add a drive', el('select', { onchange: (e) => { extra = Number(e.target.value); draw(); } }, [[0, 'Nothing extra'], [500, '500 GB'], [1000, '1 TB'], [2000, '2 TB'], [4000, '4 TB']].map(([v, t]) => el('option', { value: v }, t)))),
     out]);
   draw();
@@ -378,6 +435,20 @@ function showFoot() {
     framed ? ownTabLink() : allowed && el('button.quiet', { onclick: () => api('/api/site', { allow: false }) }, 'Stop')].filter(Boolean));
 }
 
+/** The switch at the top: whether mainnet nodes show at all. */
+function drawReal() {
+  const b = $('#real-button'), on = status.noRealMoney;
+  b.setAttribute('aria-checked', String(on));
+  $('#real-label').textContent = !on ? 'Off: mainnet shows' : status.hiddenRunning ? `On: ${status.hiddenRunning} hidden, still running` : 'On: mainnet hidden';
+}
+async function hideReal(hide) {
+  try { await api('/api/real-money', { hide }); await refresh(); } catch (e) { openDialog('That did not work', alertBox(e)); return; }
+  const n = hide && status.hiddenRunning;
+  if (n) openDialog('No real money mode is on', [el('p', `${n === 1 ? 'One mainnet node keeps' : `${n} mainnet nodes keep`} running, out of sight. This mode hides ${n === 1 ? 'it' : 'them'} and keeps this page and the agent away from ${n === 1 ? 'it' : 'them'}. It does not stop ${n === 1 ? 'it' : 'them'} or move any money.`),
+    el('div.end', el('button', { onclick: () => { closeDialog(); hideReal(false); } }, 'Show mainnet again'), el('button.primary', { onclick: closeDialog }, 'Got it'))]);
+}
+$('#real-button').addEventListener('click', () => hideReal(!status.noRealMoney));
+
 let timer = null;
 export async function refresh() {
   clearTimeout(timer);
@@ -385,7 +456,7 @@ export async function refresh() {
   try {
     status = await api('/api/status');
     $('#offline').hidden = true;
-    drawTop(); drawRing(); drawNext(); drawSide('left'); drawSide('right');
+    drawReal(); drawTop(); drawRing(); drawNext(); drawSide('left'); drawSide('right');
     updateModel(status.model); setAgentStatus(status); showApprovals(status.approvals); tellReady(status); drawScore(); showFoot();
   } catch (e) { console.error(e); $('#offline').hidden = !/not answering/.test(e.message); }
   const moving = status?.nodes.some((n) => ['starting', 'stopping'].includes(n.state)) || status?.docker.state !== 'running';
@@ -414,7 +485,7 @@ events.onmessage = (m) => {
   const e = JSON.parse(m.data);
   if (e.type === 'approvals') showApprovals(e.list);
   else if (e.type === 'local') updateModel({ local: e.state });
-  else if (e.type === 'model') refresh();
+  else if (e.type === 'model' || e.type === 'real-money') refresh();
   else if (e.type === 'achievement') newAchievement(e);
   else if (e.type === 'draft') showDraft(e.draft);
   else if (e.type === 'site') { if (framed) location.reload(); allowed = e.allowed; showFoot(); }

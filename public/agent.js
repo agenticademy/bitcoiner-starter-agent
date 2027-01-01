@@ -1,5 +1,5 @@
 // The agent at the center: its moods, the conversation, and the approvals it waits for.
-import { $, api, copyButton, el, markdown, num, ownTabLink } from './ui.js';
+import { $, api, copyButton, el, markdown, num, ownTabLink, riskBox } from './ui.js';
 import { MODE, framed, practice, server } from './site.js';
 import { mood as show, react } from './character.js';
 import { rest, workOn } from './focus.js';
@@ -184,10 +184,11 @@ export function showDraft(t) {
 
 function askCard(a, onAnswer, cls = '') {
   const elsewhere = framed && a.ownTab; // the server would refuse a yes from here
-  const yes = elsewhere ? ownTabLink('.primary') : el(a.danger ? 'button.danger' : 'button.primary', { disabled: !!a.type, onclick: () => done('yes') }, 'Yes, do it');
+  const yes = elsewhere ? ownTabLink('.primary') : el(a.danger ? 'button.danger' : 'button.primary', { disabled: !!(a.type || a.risks), onclick: () => done(a.risks ? 'accepted' : 'yes') }, 'Yes, do it');
   const card = el(`div.ask${a.danger ? '.risky' : ''}${cls}`, { role: 'alertdialog', 'aria-label': a.title },
     el('strong', a.from ? `${a.from} wants to: ${a.title}` : a.title), a.detail && el('p', a.detail),
     elsewhere && el('p', 'For your safety, say yes to this one in the dashboard\'s own tab.'),
+    a.risks && !elsewhere && riskBox(a.risks, (on) => { yes.disabled = !on; }),
     a.type && !elsewhere && el('input', { type: 'text', placeholder: `Type ${a.type} to confirm`, autocomplete: 'off', oninput: (e) => { yes.disabled = e.target.value.trim() !== a.type; } }),
     el('div.end', el('button', { onclick: () => done('no') }, 'No'), yes));
   const done = (v) => { card.remove(); onAnswer(v); };
@@ -203,7 +204,7 @@ function askHere(asks, { thread: of, outside } = {}) {
   if (outside) waitingOutside = end;
   $('#asks').append(...asks.map((a) => askCard(a, (v) => {
     decisions[a.id] = v;
-    add(el('p.muted.small', `${v === 'yes' ? 'You said yes' : 'You said no'}: ${a.title}`));
+    add(el('p.muted.small', `${v !== 'no' ? 'You said yes' : 'You said no'}: ${a.title}`));
     if (Object.keys(decisions).length === asks.length) end(turn({ decisions, ...(outside ? { thread: of, outside } : {}) }));
   }, '.own')));
   return over;
@@ -214,7 +215,7 @@ export function showApprovals(list) {
   for (const c of box.querySelectorAll('.outside')) if (!list.some((a) => a.id === c.dataset.id)) c.remove();
   for (const a of list) {
     if (box.querySelector(`[data-id="${a.id}"]`)) continue;
-    const c = askCard(a, (v) => api('/api/approve', { id: a.id, yes: v === 'yes' }), '.outside');
+    const c = askCard(a, (v) => api('/api/approve', { id: a.id, yes: v !== 'no', accepted: v === 'accepted' }), '.outside');
     c.dataset.id = a.id; box.append(c); setMood('asking', `${a.from} needs your yes.`);
   }
 }

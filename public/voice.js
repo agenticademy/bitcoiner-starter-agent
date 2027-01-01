@@ -2,9 +2,10 @@
 // ElevenLabs voice can read them instead, on the visitor's own account. The mic opens with the space
 // bar or its button, and closes by itself when the visitor stops talking. A yes to a risky step is
 // always a click, never a word.
-import { $, alertBox, busy, closeDialog, el, openDialog, setDialog } from './ui.js';
+import { $, alertBox, busy, bytes, closeDialog, el, openDialog, setDialog } from './ui.js';
 import { practice } from './site.js';
-import { languageOf, spoken } from './speech.js';
+import { languageOf, sentences, spoken } from './speech.js';
+import * as robot from './kokoro.js';
 
 const Recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
 const API = 'https://api.elevenlabs.io/v1', MODEL = 'eleven_flash_v2_5', KEY = 'elevenlabs';
@@ -15,16 +16,16 @@ const local = () => localStorage, tab = () => sessionStorage;
 const mine = (navigator.language || 'en').slice(0, 2);
 let choice = { kind: 'browser', language: LANGUAGES[mine] ? mine : 'en', browserVoice: '', voice: null, always: false, used: false, ...keep(local, 'bitcoiner-voice') };
 let account = keep(tab, KEY); // { key } or { token, refresh, client }: this tab only
-if (!account) choice.kind = 'browser';
+if (!account && choice.kind === 'elevenlabs') choice.kind = 'browser';
 const save = (patch) => { choice = { ...choice, ...patch }; keep(local, 'bitcoiner-voice', choice); label(); };
 const setAccount = (a) => { account = a; keep(tab, KEY, a); };
 
-let agent = null, hearing = null, turnNow = 0, sound = null, player = null;
+let agent = null, hearing = null, turnNow = 0, sound = null, player = null, saying = false;
 const button = $('#mic');
-const speaking = () => sound || globalThis.speechSynthesis?.speaking;
+const speaking = () => sound || saying || globalThis.speechSynthesis?.speaking;
 /** The visitor's own dashboard is on top of this one, and has a mic of its own. */
 const covered = () => $('#dialog').open || $('.live.all, .live.ask');
-const label = () => { $('#voice-label').textContent = choice.kind === 'elevenlabs' ? 'ElevenLabs voice' : choice.used ? 'Browser voice' : 'Add voice'; $('#voice-button').classList.toggle('on', choice.used); };
+const label = () => { $('#voice-label').textContent = choice.kind === 'elevenlabs' ? 'ElevenLabs voice' : choice.kind === 'robot' ? 'Robot voice' : choice.used ? 'Browser voice' : 'Add voice'; $('#voice-button').classList.toggle('on', choice.used); };
 
 /** agent: { ready(), busy(), hear(words, final), ask(words), mood(name, words), calm() } */
 export function initVoice(a) {
@@ -43,6 +44,7 @@ export function initVoice(a) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) { hearing?.abort(); hush(); } });
   if (Recognition && matchMedia('(hover: hover)').matches) $('#text').placeholder += ', or press space to talk';
   label();
+  if (choice.kind === 'robot') robot.look().then(({ ready }) => { if (!ready) save({ kind: 'browser' }); }, () => {});
 }
 /** Typing keeps its spaces, and someone who moves with the keyboard still presses buttons with it. */
 const free = (t) => !t.closest?.('input, textarea, select, [contenteditable]') && !(t.closest?.('button, a, summary, [role=button]') && t.matches(':focus-visible'));
@@ -58,10 +60,14 @@ export function toggle() {
 }
 /** Phones allow sound only from inside a tap, so the first sound, a silent one, starts here. */
 function prime() {
-  if (choice.kind === 'elevenlabs') { player ||= new AudioContext(); player.resume(); } else globalThis.speechSynthesis?.speak(new SpeechSynthesisUtterance(''));
+  // The browser's voice may have to step in for the robot's, so it is woken too.
+  if (choice.kind !== 'browser') { player ||= new AudioContext(); player.resume(); }
+  if (choice.kind === 'robot') robot.open().catch(() => {}); // it loads while the visitor talks
+  if (choice.kind !== 'elevenlabs') globalThis.speechSynthesis?.speak(new SpeechSynthesisUtterance(''));
 }
 
 const test = 'Hello. This is how I sound.';
+const SAMPLES = { en: test, es: 'Hola. Así sueno yo.', fr: 'Bonjour. Voici ma voix.', pt: 'Olá. Esta é a minha voz.' };
 const PROBLEMS = {
   'not-allowed': 'This page may not use the microphone. Allow it in the address bar of your browser and try again.',
   'audio-capture': 'I found no microphone on this device.', 'no-speech': 'I heard nothing. Press the mic or the space bar to try again.',
@@ -94,7 +100,7 @@ async function listen() {
 
 // ---------------------------------------------------------------- reading aloud
 
-export function hush() { turnNow++; globalThis.speechSynthesis?.cancel(); sound?.stop(); sound = null; }
+export function hush() { turnNow++; globalThis.speechSynthesis?.cancel(); robot.cancel(turnNow); sound?.stop(); sound = null; saying = false; }
 /** Reads an answer aloud if the question came by voice, or always if the visitor chose that. */
 export async function answer(markdown, byVoice) {
   if (!byVoice && !choice.always) return undefined;
@@ -105,7 +111,29 @@ export async function answer(markdown, byVoice) {
   if (choice.kind === 'elevenlabs' && account) {
     try { return await play(text, turn); } catch (e) { if (turn !== turnNow) return undefined; agent.mood('', `${e.message} I used your browser's voice.`); }
   }
+  if (choice.kind === 'robot') return sayRobot(text, turn);
   return read(text);
+}
+/** Sentence by sentence: each is made while the one before sounds. What the robot cannot say, the browser's voice does. */
+async function sayRobot(text, turn) {
+  const language = languageOf(text, choice.language);
+  if (!robot.speaks(language)) return read(text);
+  player ||= new AudioContext();
+  saying = true;
+  const list = sentences(text), made = list.map((s) => robot.say(s, language, turn));
+  for (const m of made) m.catch(() => {});
+  for (const [i, m] of made.entries()) {
+    let wave;
+    try { wave = await m; } catch (e) { if (turn !== turnNow) return undefined; console.warn(e); saying = false; return read(list.slice(i).join(' ')); }
+    if (turn !== turnNow) return undefined;
+    if (!wave.length) continue;
+    const data = player.createBuffer(1, wave.length, robot.RATE);
+    data.copyToChannel(wave, 0);
+    await new Promise((done) => { const now = sound = player.createBufferSource(); now.buffer = data; now.onended = () => { if (sound === now) sound = null; done(); }; now.connect(player.destination); now.start(); });
+    if (turn !== turnNow) return undefined;
+  }
+  saying = false;
+  return undefined;
 }
 function read(text) {
   const synth = globalThis.speechSynthesis;
@@ -188,26 +216,56 @@ async function signIn(popup) {
 
 // ---------------------------------------------------------------- the window
 
-const KINDS = { browser: ['Your browser\'s voice', 'Free, and ready now.'], elevenlabs: ['ElevenLabs', 'Sounds more natural. Uses your own account.'] };
-let shown = 'browser';
-export async function openVoice() { shown = choice.kind; openDialog('Voice', el('p.muted', 'Loading'), { wide: true }); await draw(); }
+const KINDS = { robot: ['Robot voice', 'Free and private. One download.'], browser: ['Your browser\'s voice', 'Free, and ready now.'], elevenlabs: ['ElevenLabs', 'Sounds more natural. Uses your own account.'] };
+let shown = 'browser', offered = false;
+export async function openVoice() {
+  openDialog('Voice', el('p.muted', 'Loading'), { wide: true });
+  offered = await robot.look().then((r) => r.offered, () => false);
+  shown = offered && !choice.used && robot.speaks(choice.language) ? 'robot' : choice.kind;
+  await draw();
+}
 async function draw(list) {
   const pane = el('div', { style: 'display:grid;gap:14px', role: 'tabpanel' });
   const options = (sel, items, value, change) => { const s = el('select', { 'aria-label': sel, onchange: () => change(s.value) }, items.map(([v, t]) => el('option', { value: v, selected: v === value }, t))); return s; };
   setDialog(
     el('p', Recognition ? 'Press the space bar, or the mic, and talk. I answer aloud when you ask aloud. For a risky step I still need a click.' : 'This browser cannot turn speech into text, so type and I read the answers. Chrome, Edge and Safari can listen too.'),
-    el('div.tabs.two', { role: 'tablist' }, Object.entries(KINDS).map(([id, [t, d]]) => el('button', { role: 'tab', 'aria-selected': String(id === shown), onclick: () => { shown = id; draw(); } }, el('b', t), el('span', d)))),
+    el(offered ? 'div.tabs' : 'div.tabs.two', { role: 'tablist' }, Object.entries(KINDS).filter(([id]) => id !== 'robot' || offered).map(([id, [t, d]]) => el(id === 'robot' ? 'button.private' : 'button', { role: 'tab', 'aria-selected': String(id === shown), onclick: () => { shown = id; draw(); } }, el('b', t, id === 'robot' && robot.speaks(choice.language) && el('em', 'Recommended')), el('span', d)))),
     pane,
-    el('label.field', 'I speak', options('I speak', Object.entries(LANGUAGES), choice.language, (language) => save({ language }))),
+    el('label.field', 'I speak', options('I speak', Object.entries(LANGUAGES), choice.language, (language) => { save({ language }); draw(); })),
     el('label.check', el('input', { type: 'checkbox', checked: choice.always, onchange: (e) => save({ always: e.target.checked }) }), el('span', 'Read every answer aloud', el('br'), el('span.muted.small', 'Also when I type.'))),
     el('p.muted.small', 'Your browser turns your speech into text. Some browsers, such as Chrome, send the sound to their own service for that.'));
-  if (shown === 'browser') browserPane(pane, options); else await elevenPane(pane, options, list);
+  if (shown === 'browser') browserPane(pane, options); else if (shown === 'robot') await robotPane(pane); else await elevenPane(pane, options, list);
 }
 function browserPane(pane, options) {
   const all = (globalThis.speechSynthesis?.getVoices() || []).filter((v) => LANGUAGES[v.lang.slice(0, 2).toLowerCase()]).sort((a, b) => a.lang.localeCompare(b.lang));
   pane.replaceChildren(...[
     all.length > 1 && el('label.field', 'Voice', options('Voice', [['', 'Automatic'], ...all.map((v) => [v.voiceURI, `${v.name} (${v.lang})`])], choice.browserVoice, (browserVoice) => save({ browserVoice }))),
     el('div.end', el('button', { onclick: () => { hush(); read(test); } }, 'Hear it'), el('button.primary', { onclick: () => { save({ kind: 'browser', used: true }); closeDialog(); } }, 'Use this voice')),
+  ].filter(Boolean));
+}
+const USE = () => { save({ kind: 'robot', used: true }); closeDialog(); };
+async function robotPane(pane) {
+  const spot = el('div'), { ready, phase, done, total, bytes: size, error } = await robot.look();
+  const working = phase === 'downloading' || phase === 'checking';
+  const again = () => { if (pane.isConnected) robotPane(pane).catch((e) => spot.replaceChildren(alertBox(e))); };
+  const language = robot.speaks(choice.language) ? choice.language : 'en';
+  const about = [
+    el('p', 'An open voice, Kokoro, with a robot sound. It runs on this device: what I say aloud goes nowhere.'),
+    el('p.muted.small', 'It speaks English, Spanish, French and Portuguese. In German and Japanese your browser\'s voice reads. ', el('a', { href: robot.PAGE, target: '_blank', rel: 'noopener' }, 'About Kokoro'), ', ', el('a', { href: 'robot-voice/NOTICE.txt', target: '_blank', rel: 'noopener' }, 'licenses')),
+  ];
+  const browser = el('button', { onclick: () => { shown = 'browser'; draw(); } }, 'Use my browser\'s voice instead');
+  if (ready) pane.replaceChildren(...about, spot, el('div.end',
+    el('button', { onclick: async () => { hush(); await robot.remove(); if (choice.kind === 'robot') save({ kind: 'browser' }); draw(); } }, `Remove it (${bytes(size)})`),
+    el('button', { onclick: (e) => { player ||= new AudioContext(); player.resume(); return busy(e.currentTarget, 'Getting ready', async () => { hush(); const turn = turnNow; await robot.open(); if (turn === turnNow) sayRobot(SAMPLES[language], turn); }, spot); } }, 'Hear it'),
+    el('button.primary', { onclick: USE }, 'Use this voice')));
+  else if (working) {
+    pane.replaceChildren(...about, el('div', el('div.bar', el('i', { style: `width:${Math.round((100 * done) / total)}%` })), el('p', { style: 'margin-top:5px', role: 'status' }, phase === 'checking' ? 'Checking the files.' : `Downloading: ${bytes(done)} of ${bytes(total)}. You can close this window.`)),
+      el('div.end', el('button', { onclick: async () => { await robot.stop(); again(); } }, 'Stop')));
+    setTimeout(again, 700);
+  } else pane.replaceChildren(...about, ...[
+    matchMedia('(pointer: coarse)').matches && el('p.small', `On mobile data this uses ${bytes(size)} of it. Wait for Wi-Fi if you pay for data.`),
+    error && el('div.alert', { role: 'alert' }, error), spot,
+    el('div.end', browser, el('button.primary', { onclick: (e) => busy(e.currentTarget, 'Starting', async () => { await robot.get(); again(); }, spot) }, `Download (${bytes(size)})`)),
   ].filter(Boolean));
 }
 async function elevenPane(pane, options, list) {

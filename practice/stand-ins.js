@@ -9,6 +9,7 @@ export const getNode = (id) => nodes[id] || {};
 export const setNode = (id, patch) => { nodes[id] = { ...getNode(id), ...patch }; };
 export const getVersion = (kind) => VERSIONS[kind];
 export const setVersion = () => {};
+export const startVersion = getVersion;
 const keep = (store, name, value) => { try { if (value) globalThis[store].setItem(name, value); else globalThis[store].removeItem(name); } catch { /* this browser keeps nothing */ } };
 const kept = (store, name) => { try { return globalThis[store].getItem(name); } catch { return null; } };
 let servers = null; // the MCP servers of the visitor stay in this browser, and a token in this tab
@@ -18,6 +19,9 @@ const secrets = {};
 export const getSecret = (name) => (secrets[name] ??= kept('sessionStorage', `bitcoiner-${name}`));
 export const setSecret = (name, value) => { secrets[name] = value; keep('sessionStorage', `bitcoiner-${name}`, value); };
 export const getSite = () => ({ allowed: false });
+let noReal = kept('localStorage', 'bitcoiner-no-real-money') === '1';
+export const getNoRealMoney = () => noReal;
+export const setNoRealMoney = (on) => { noReal = on === true; keep('localStorage', 'bitcoiner-no-real-money', noReal ? '1' : null); };
 let memory = {}; // for a browser that keeps nothing
 export const getMemory = () => { try { return JSON.parse(localStorage.getItem('bitcoiner-memory')) || {}; } catch { return memory; } };
 export const setMemory = (value) => { memory = value; try { localStorage.setItem('bitcoiner-memory', JSON.stringify(value)); } catch { /* full, or refused */ } };
@@ -30,6 +34,7 @@ export const askBitcoin = null, askLnd = null, askRelay = null, askWeb = null, p
 export const SOURCES = {};
 export const findLatest = async () => null;
 export const newer = () => false;
+export const isSkipped = () => false;
 
 // src/system.js
 export const GB = 1e9;

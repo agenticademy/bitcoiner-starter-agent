@@ -12,11 +12,12 @@ import { logs, openDocker } from '../docker.js';
 import { NodeError, updateSoftware, updates, changeNode, checkStart, deleteNodeData, explainFailure, forget, minePractice, modeOf, mustFind, restartNode, snapshot, startNode, stopNode } from '../nodes.js';
 import { buildTransaction, draftSay, draftText } from '../psbt.js';
 import { findSecret, redact } from './secrets.js';
-import { OWN_TAB, OWN_TAB_AGENT } from '../site.js';
+import { refusal } from '../site.js';
+import { HIDDEN, HIDDEN_AGENT, hidden, isReal, payRisks, startRisks, visible } from '../realmoney.js';
 import { RPC, callMethod, methodOf, readable, riskFor, searchMethods, terminalCommand } from '../rpc/index.js';
 
 const node = z.enum(NODE_IDS).describe('The node id');
-const real = (id) => nodeById(id)?.network === 'mainnet';
+const real = isReal;
 const clip = (v, max = 3500) => { const s = typeof v === 'string' ? v : JSON.stringify(v, null, 1); return s.length > max ? `${s.slice(0, max)}\n... (cut: ${s.length} characters in all)` : s; };
 const size = (g) => (g >= 1000 ? `${(g / 1000).toFixed(1)} TB` : `${g} GB`);
 
@@ -57,12 +58,20 @@ export function hintsFor(text) {
 
 const PRUNES = 'It deletes its old blocks to free space. To have them again it would need to download the whole chain again.';
 
+const MINE = 'gateway-mainnet';
+/** The gateway on mainnet spends real sats by itself, so no model starts it, changes its cap or deletes its ecash. */
+const notMine = ({ node: id }) => (id === MINE ? `REFUSED: ${MINE} pays with real money by itself, so only the user starts, changes or deletes it, with the buttons on its card. You may read it, and stop it.` : null);
+const LOST = {
+  gateway: 'This deletes the ecash of the gateway in every community.', cashu: 'This deletes the keys of the mint, so the ecash it gave out can never be redeemed.',
+  federation: 'This deletes the practice community and everybody\'s ecash in it. The gateway and the wallets in it stop working.', ark: 'This deletes the wallet of the server, and wallets that use it lose their test coins.',
+};
+
 export const TOOLS = [
   {
     name: 'check_setup', label: 'Looking at your computer and nodes', read: true,
     about: 'Everything about this computer now: system, memory, free storage, Docker, and the state of every node (synced, block, peers, problems). Call it before answering about the current state.',
     input: z.object({}),
-    run: async () => brief(await snapshot(0)),
+    run: async () => brief(visible(await snapshot(0))),
   },
   {
     name: 'recommend_nodes', label: 'Working out what fits', read: true,
@@ -75,17 +84,18 @@ export const TOOLS = [
   },
   {
     name: 'start_node', label: 'Starting a node',
-    about: 'Starts a node. If it needs a Bitcoin node of the same network, that one starts too. Downloads its software the first time.',
+    about: 'Starts a node. The nodes it needs start too: a Bitcoin node, or the Lightning node of a mint or a gateway. Downloads its software the first time.',
     input: z.object({
       node,
       mode: z.string().optional().describe('Leave out unless the user asks for a mode. Bitcoin: full, pruned. Lightning: light, own-node. ord: runes, addresses, sats.'),
     }),
+    agentMayNot: notMine,
     async needsYes({ node: id, mode }) {
       const c = await checkStart(id, mode);
-      const news = c.newReal.length > 0;
-      if (!c.problems.length && !news && !c.prunes) return null;
+      const news = c.newReal.length > 0, risks = startRisks(c.list.map((x) => x.node).filter((n) => !c.running.includes(n.id)));
+      if (!c.problems.length && !risks && !c.prunes) return null;
       return {
-        title: `Start ${id}${c.list.length > 1 ? ` and ${c.list[0].node.id}` : ''}?`, danger: c.problems.length > 0 || c.prunes,
+        title: `Start ${[id, ...c.list.map((x) => x.node.id).filter((x) => x !== id)].join(' and ')}?`, danger: c.problems.length > 0 || c.prunes, ...(risks ? { risks } : {}),
         detail: [`${c.node.modes[c.mode].label}: ${c.node.modes[c.mode].about}.`, c.prunes ? PRUNES : '', news ? `${c.newReal.map((x) => x.node.id).join(' and ')} ${c.newReal.length > 1 ? 'join' : 'joins'} the real Bitcoin network and will use about ${size(c.needGB)}.${c.newReal.some((x) => x.node.kind === 'bitcoin') ? ' The first sync takes from hours to days.' : ''}` : '', ...c.problems].filter(Boolean).join(' '),
       };
     },
@@ -115,13 +125,19 @@ export const TOOLS = [
     name: 'restart_node', label: 'Restarting a node',
     about: 'Stops a node and starts it again. Good when it runs but does not answer.',
     input: z.object({ node }),
-    needsYes: async ({ node: id }) => (real(id) ? { title: `Restart ${id}?`, detail: 'It is off for a few minutes while it saves its data and opens it again.' } : null),
+    agentMayNot: notMine,
+    async needsYes({ node: id }) {
+      if (!real(id)) return null;
+      const off = (await snapshot()).nodes.find((x) => x.id === id).container !== 'running'; // then this starts it
+      return { title: `Restart ${id}?`, detail: 'It is off for a few minutes while it saves its data and opens it again.', ...(off ? { risks: startRisks([nodeById(id)]) } : {}) };
+    },
     run: async ({ node: id }) => { await restartNode(id); return `Restarting ${id}.`; },
   },
   {
     name: 'change_node', label: 'Changing a setting',
     about: `Changes one setting of a node and restarts it if it is running. Settings: mode; port; ${Object.entries(TUNING).map(([k, t]) => `${k} (${t.about}${t.unit ? `, in ${t.unit}` : ''})`).join('; ')}.`,
     input: z.object({ node, setting: z.enum(['mode', 'port', ...Object.keys(TUNING)]), value: z.union([z.string(), z.number()]).describe('The new value, in the unit of the setting. dbcache is in MB: 4 GB is 4000') }),
+    agentMayNot: notMine,
     async needsYes({ node: id, setting, value }) {
       const n = (await snapshot()).nodes.find((x) => x.id === id);
       if (setting === 'mode' && value === 'pruned' && n.hasData && modeOf(nodeById(id)) === 'full') return { title: `Prune ${id}?`, danger: true, detail: PRUNES };
@@ -134,7 +150,7 @@ export const TOOLS = [
   },
   {
     name: 'update_software', label: 'Updating a program',
-    about: 'Moves one program (Bitcoin Core, LND, ord, the Nostr relay or Tor) to its newest official release and restarts its running nodes. The setup lists the updates there are.',
+    about: 'Moves one program (Bitcoin Core, LND, ord, the Nostr relay, Tor, or the Fedimint, Cashu and Ark programs) to its newest official release and restarts its running nodes. The setup lists the updates there are.',
     input: z.object({ kind: z.enum(Object.keys(KINDS)) }),
     async needsYes({ kind }) {
       const u = updates().find((x) => x.kind === kind);
@@ -167,7 +183,7 @@ export const TOOLS = [
   },
   {
     name: 'find_method', label: 'Looking up a method', read: true,
-    about: `Searches the RPC methods and commands of a kind of node (${RPC.bitcoin.methods.length} of Bitcoin Core, ${RPC.lightning.methods.length} of LND, plus ord, the Nostr relay and Tor) and shows how to use them.`,
+    about: `Searches the RPC methods and commands of a kind of node (${RPC.bitcoin.methods.length} of Bitcoin Core, ${RPC.lightning.methods.length} of LND, plus ord, the Nostr relay, Tor, Fedimint, Cashu and Ark) and shows how to use them.`,
     input: z.object({ kind: z.enum(Object.keys(KINDS)), search: z.string().describe('A method name or a few words, for example "fee estimate"') }),
     async run({ kind, search }) {
       const list = searchMethods(kind, search);
@@ -225,7 +241,11 @@ export const TOOLS = [
       return strange ? `REFUSED: the user never wrote ${strange.length > 90 ? `${strange.slice(0, 90)}...` : strange} in this chat. Ask them for it, and never guess, shorten or correct one.` : null;
     },
     // A coding tool's chat is not here to check, so the user looks at the addresses first.
-    needsYes: async (a, { said, person } = {}) => (said === undefined && !person ? { title: `Build a transaction on ${a.node}?`, detail: `${a.pay.map((p) => `Pays ${p.sats ? `${p.sats.toLocaleString('en-US')} sats` : 'everything'} to ${p.address}.`).join(' ')}${a.change_address ? ` Change goes to ${a.change_address}.` : ''} It is not signed or sent. Say yes only if these addresses are the ones you gave.` } : null),
+    needsYes: async (a, { said, person } = {}) => {
+      const risks = payRisks(nodeById(a.node)), fromTool = said === undefined && !person;
+      return risks || fromTool ? { title: `Build a transaction on ${a.node}?`, detail: `${a.pay.map((p) => `Pays ${p.sats ? `${p.sats.toLocaleString('en-US')} sats` : 'everything'} to ${p.address}.`).join(' ')}${a.change_address ? ` Change goes to ${a.change_address}.` : ''} It is not signed or sent. Say yes only if these addresses are the ones you gave.`,
+        ...(risks ? { risks } : {}), ...(fromTool ? {} : { ownTab: false }) } : null; // unsigned, so it may be built inside the website too
+    },
     run: async (a) => { const t = await buildTransaction(a); return { text: draftText(t), say: draftSay(t) }; },
   },
   {
@@ -268,13 +288,13 @@ export const TOOLS = [
     about: 'Deletes a node\'s container and all its data to free space. Cannot be undone. For Lightning this deletes the wallet. Only when the user asks for it.',
     input: z.object({ node }),
     // The keys to real money live here, so no model may delete them, not even with a yes.
-    agentMayNot: ({ node: id }) => (id === 'lnd-mainnet' ? 'REFUSED: lnd-mainnet holds the wallet and its real money, so only the user deletes it, from the menu of its card, after checking that they have the 24 words.' : null),
+    agentMayNot: ({ node: id }) => (id === 'lnd-mainnet' ? 'REFUSED: lnd-mainnet holds the wallet and its real money, so only the user deletes it, from the menu of its card, after checking that they have the 24 words.' : notMine({ node: id })),
     async needsYes({ node: id }) {
       const n = (await snapshot()).nodes.find((x) => x.id === id);
       if (!n.hasData) throw new NodeError(`${id} has no data to delete.`);
       return {
         title: `Delete all data of ${id}?`, danger: true, type: id,
-        detail: n.kind === 'lightning' ? `This deletes its wallet and channel records.${real(id) ? ' Without your 24 words and a channel backup, the money in it is lost.' : ''} It cannot be undone.` : `This frees ${!n.diskBytes ? 'its space' : n.diskBytes < 1e9 ? 'less than 1 GB' : size(Math.round(n.diskBytes / 1e8) / 10)}. ${id === 'btc-regtest' ? 'The practice Lightning and ord nodes were built on this chain, so delete their data too.' : 'To use it again, it downloads and checks everything from the start.'}`,
+        detail: LOST[n.kind] ? `${LOST[n.kind]}${real(id) ? ' Take the ecash out and leave every community first. Without the gateway\'s own seed words, what is left is lost.' : ''} It cannot be undone.` : n.kind === 'lightning' ? `This deletes its wallet and channel records.${real(id) ? ' Without your 24 words and a channel backup, the money in it is lost.' : ''} It cannot be undone.` : `This frees ${!n.diskBytes ? 'its space' : n.diskBytes < 1e9 ? 'less than 1 GB' : size(Math.round(n.diskBytes / 1e8) / 10)}. ${id === 'btc-regtest' ? 'The practice Lightning and ord nodes were built on this chain, so delete their data too.' : 'To use it again, it downloads and checks everything from the start.'}`,
       };
     },
     run: async ({ node: id }) => { await deleteNodeData(id); return `Deleting the data of ${id}.`; },
@@ -286,20 +306,21 @@ export const toolByName = (name) => TOOLS.find((t) => t.name === name);
  * Checks the arguments, and says what approval the call needs: { args, ask } or { error }.
  * person: the user pressed a button on the page. Everything else is a model, with stricter rules.
  * said: all that the user wrote in this conversation, when it is known.
- * framed: it comes from the dashboard shown inside agenticademy.org, see src/site.js.
+ * framed: it comes from the dashboard shown inside agenticademy.org, or 'far' from its .onion address, see src/site.js.
  */
 export async function prepare(name, raw, { person = false, framed = false, said } = {}) {
   const t = toolByName(name);
   if (!t) return { error: `There is no tool called ${name}. The tools are: ${TOOLS.map((x) => x.name).join(', ')}.` };
   const parsed = t.input.safeParse(raw || {});
   if (!parsed.success) return { error: `Wrong arguments for ${name}: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'arguments'}: ${i.message}`).join('; ')}` };
+  if (hidden(parsed.data.node)) return { error: person ? HIDDEN : HIDDEN_AGENT };
   if (!person) {
     const secret = findSecret(JSON.stringify(parsed.data)), no = secret ? `REFUSED: the call holds ${secret}. Never handle one. Tell the user to keep it offline.` : t.agentMayNot?.(parsed.data) || (said !== undefined && t.guard?.(parsed.data, said));
     if (no) return { error: no };
   }
   try {
-    const ask = t.needsYes ? await t.needsYes(parsed.data, { said, person }) : null, ownTab = !!ask && (!!ask.danger || !!ask.ownTab || real(parsed.data.node));
-    if (ownTab && framed) return { error: person ? OWN_TAB : OWN_TAB_AGENT, ownTab };
+    const ask = t.needsYes ? await t.needsYes(parsed.data, { said, person }) : null, ownTab = !!ask && (ask.ownTab ?? (!!ask.danger || real(parsed.data.node)));
+    if (ownTab && framed) return { error: refusal(framed, person), ownTab };
     return { args: parsed.data, ask: ask && { ...ask, ownTab } };
   }
   catch (e) { return { error: e.message }; }

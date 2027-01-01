@@ -19,5 +19,11 @@ export const siteAllowed = () => !!getSite()?.allowed;
  * A page that shows this one in a frame could cover it and trick a click. So inside the site, nothing
  * that deletes data or changes a mainnet node goes through, not even with a yes.
  */
-export const OWN_TAB = 'For your safety this works only when the dashboard is open in its own tab. Open it there and do it again.';
-export const OWN_TAB_AGENT = 'REFUSED: the user has the dashboard open inside a website, where nothing that deletes data or changes a mainnet node goes through. Tell them to press "Open in its own tab" at the top of the page and ask again there.';
+const OWN_TAB = 'For your safety this works only when the dashboard is open in its own tab. Open it there and do it again.';
+/** The same from Tor Browser, by the dashboard's .onion address (src/onion.js): who holds its key is not always who sits here. */
+const FAR = 'For your safety this works only on the computer where the dashboard runs. Open it there and do it again.';
+const FAR_AGENT = 'REFUSED: the user has the dashboard open through its .onion address, where nothing that deletes data or changes a mainnet node goes through. Tell them to do it on the computer where the dashboard runs.';
+const OWN_TAB_AGENT = 'REFUSED: the user has the dashboard open inside a website, where nothing that deletes data or changes a mainnet node goes through. Tell them to press "Open in its own tab" at the top of the page and ask again there.';
+
+/** Why it is refused. where: 'far' through the .onion address, anything else inside a website. */
+export const refusal = (where, person) => (where === 'far' ? (person ? FAR : FAR_AGENT) : person ? OWN_TAB : OWN_TAB_AGENT);

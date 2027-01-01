@@ -6,6 +6,7 @@ import { askUser } from './approvals.js';
 import { SYSTEM } from './agent/prompt.js';
 import { TOOLS, prepare, runTool } from './agent/tools.js';
 import { snapshot } from './nodes.js';
+import { visible } from './realmoney.js';
 
 export const harness = { name: null, version: null, lastSeen: 0, calls: 0 };
 const NAMES = { 'claude-code': 'Claude Code', codex: 'Codex', 'codex-mcp-client': 'Codex', cursor: 'Cursor', 'cursor-vscode': 'Cursor', opencode: 'OpenCode', 'visual studio code': 'VS Code', 'gemini-cli-mcp-client': 'Gemini CLI' };
@@ -36,13 +37,15 @@ export function mcpHandler({ onActivity, version }) {
             say('failed', text);
             return reply(text, true);
           }
+          const now = await prepare(t.name, args); // things may have changed while the user was deciding
+          if (now.error) { say('failed', now.error); return reply(now.error, true); }
         }
         const r = await runTool(t.name, p.args);
         say(r.ok ? 'done' : 'failed', r.text);
         return reply(r.text, !r.ok);
       });
     }
-    server.registerResource('setup', 'bitcoiner://setup', { title: 'This computer and its nodes', mimeType: 'text/plain' }, async (uri) => ({ contents: [{ uri: uri.href, text: brief(await snapshot()) }] }));
+    server.registerResource('setup', 'bitcoiner://setup', { title: 'This computer and its nodes', mimeType: 'text/plain' }, async (uri) => ({ contents: [{ uri: uri.href, text: brief(visible(await snapshot())) }] }));
     return server;
   };
   const handler = createMcpHandler(factory);
