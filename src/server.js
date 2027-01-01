@@ -32,16 +32,18 @@ import { NodeError, checkUpdates, forget, mustFind, snapshot } from './nodes.js'
 import { ROOT } from './paths.js';
 import { RealMoneyError, hidden, mustAccept, mustShow, payRisks, risksOf, visible } from './realmoney.js';
 import { run } from './run.js';
+import { getVoice, removeVoice, stopVoice, voiceFile, voiceState } from './voice.js';
 import { RPC, callMethod, methodOf, riskFor, terminalCommand } from './rpc/index.js';
 
 const PORT = Number(process.env.PORT) || 2009; // the year of the first block
 const VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const PUBLIC = path.join(ROOT, 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.onnx': 'application/octet-stream', '.bin': 'application/octet-stream', '.pack': 'application/octet-stream' };
 const HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`, `[::1]:${PORT}`]);
 const SITES = sites();
 // ElevenLabs: only if the visitor gives the page a key of their own for its voice (public/voice.js).
-const CSP = (frame) => `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.elevenlabs.io; frame-ancestors ${frame}; frame-src ${frame}; base-uri 'none'; form-action 'none'`;
+// wasm-unsafe-eval: the robot voice runs in the page (public/robot-voice/). It allows WebAssembly, not eval.
+const CSP = (frame) => `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.elevenlabs.io; frame-ancestors ${frame}; frame-src ${frame}; base-uri 'none'; form-action 'none'`;
 
 // ---------------------------------------------------------------- live events for the page
 
@@ -92,6 +94,8 @@ const GET = {
   '/api/memory': async () => memoryView(),
   '/api/memory/chat': async (q) => ({ messages: chatOf(q.id)?.messages || [] }),
   '/api/score': async () => { counted(await snapshot()); const v = scoreView(); return { ...v, nodes: v.nodes.filter((n) => !hidden(n.id)) }; },
+  // By the .onion address the browser's voice speaks: the robot's files are too big for Tor.
+  '/api/voice': async (q, far) => ({ ...voiceState(), offered: !far }),
   '/api/board': async () => board(),
   '/api/activity': async () => ({ recent }),
 };
@@ -163,6 +167,9 @@ const POST = {
   '/api/tools/remove': async (b, framed) => { if (framed) throw new OwnTab(framed); removeServer(b); return { ok: true }; },
   '/api/memory': async ({ on, about }) => { if (about && findSecret(String(about))) throw new NodeError('That looks like a secret, so I did not save it.'); return changeMemory({ on, about }); },
   '/api/memory/forget': async ({ id }) => { for (const c of id ? [{ id: String(id) }] : memoryView().chats) await graph.checkpointer.deleteThread(c.id); return forgetMemory(id && String(id)); },
+  '/api/voice/get': async () => { getVoice(); return voiceState(); },
+  '/api/voice/stop': async () => { stopVoice(); return voiceState(); },
+  '/api/voice/remove': async () => { removeVoice(); return voiceState(); },
   '/api/board/refresh': async () => board({ refresh: true }),
   '/api/board/join': async ({ name }) => { counted(await snapshot(0)); return join(name); },
   '/api/board/leave': async () => { await leave(); return { ok: true }; },
@@ -267,8 +274,9 @@ async function serveMcp(req, res) {
 
 const PAGES = { '/': () => 'index.html', '/connect': () => 'connect.html', '/embed': () => (siteAllowed() ? 'index.html' : 'connect.html') };
 async function serveFile(route, res) {
-  const file = path.join(PUBLIC, Object.hasOwn(PAGES, route) ? PAGES[route]() : path.normalize(route)), type = TYPES[path.extname(file)];
-  if (!type || !file.startsWith(PUBLIC + path.sep)) return json(res, 404, { error: 'not found' });
+  const voice = route.startsWith('/robot-voice/') && voiceFile(route.slice(13));
+  const file = voice || path.join(PUBLIC, Object.hasOwn(PAGES, route) ? PAGES[route]() : path.normalize(route)), type = TYPES[path.extname(file)];
+  if (!type || (!voice && !file.startsWith(PUBLIC + path.sep))) return json(res, 404, { error: 'not found' });
   try {
     const data = await readFile(file);
     res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', 'Content-Security-Policy': CSP(route === '/embed' ? SITES.join(' ') : "'none'"), 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });

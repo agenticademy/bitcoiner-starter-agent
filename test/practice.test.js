@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import './helpers.js';
-const { HERE, options } = await import('../practice/bundle.js');
+const { HERE, ROOT, options } = await import('../practice/bundle.js');
 
 const out = mkdtempSync(path.join(os.tmpdir(), 'practice-'));
 await build({ ...options, entryPoints: { backend: path.join(HERE, 'backend.js') }, outdir: out, outExtension: { '.js': '.mjs' } });
@@ -87,6 +87,20 @@ test('an answer is read aloud as words: no code, links or signs, and not a whole
   assert.ok(long.length <= 900 && long.endsWith('.'));
   assert.deepEqual(['The node is ready and your blocks are synced.', 'El nodo está listo y los bloques están en tu computadora.', 'Le nœud est prêt et les blocs sont dans votre ordinateur.', 'Der Knoten ist bereit und die Blöcke sind da.', 'ノードの準備ができました。'].map((t) => languageOf(t)), ['en', 'es', 'fr', 'de', 'ja']);
   assert.equal(languageOf('Bitcoin', 'pt'), 'pt');
+});
+test('the robot voice takes an answer sentence by sentence, and none too long', async () => {
+  const { sentences } = await import('../public/speech.js');
+  assert.deepEqual(sentences('The node is ready. Is it synced? "Yes." Go on!'), ['The node is ready.', 'Is it synced?', '"Yes."', 'Go on!']);
+  const long = `${'one word after another, '.repeat(30)}end.`, parts = sentences(long);
+  assert.ok(parts.length > 2 && parts.every((p) => p.length <= 280)); assert.equal(parts.join(' '), long);
+});
+test('the page knows the size of the robot voice, and its files have their licenses', async () => {
+  const { pack } = await import('../src/voice.js'), at = (...p) => path.join(ROOT, ...p), page = readFileSync(at('public', 'kokoro.js'), 'utf8');
+  const espeak = at('node_modules', '@echogarden', 'espeak-ng-emscripten');
+  assert.ok(page.includes(`bytes: ${pack(readFileSync(path.join(espeak, 'espeak-ng.js'), 'utf8'), readFileSync(path.join(espeak, 'espeak-ng.data'))).length} `));
+  assert.ok(page.includes(`bytes: ${readFileSync(at('node_modules', 'onnxruntime-web', 'dist', 'ort-wasm-simd-threaded.wasm')).length} `));
+  assert.match(readFileSync(at('public', 'robot-voice', 'COPYING.txt'), 'utf8'), /GNU GENERAL PUBLIC LICENSE/);
+  for (const f of ['worker.js', 'phonemes.js']) assert.match(readFileSync(at('public', 'robot-voice', f), 'utf8'), /GPL-3\.0-or-later/);
 });
 test('another agent of the browser gets a conversation of its own, outside the memory', async () => {
   await post('/api/memory', { on: true, about: 'I am new.' });
