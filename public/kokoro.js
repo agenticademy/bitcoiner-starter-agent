@@ -6,10 +6,10 @@ import { api } from './ui.js';
 
 export const RATE = 24000, PAGE = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX';
 // Each language's voice, how far it is moved down (1 is not at all), its speed, and the steady pitch under
-// it in hertz. French has only a woman's voice: it keeps its own pitch, and is slowed or it loses words.
+// it in hertz. French has only a woman's voice: it is moved down a little, and slowed or it loses words.
 const VOICES = {
   en: { voice: 'am_fenrir', shift: 0.9, speed: 0.95, pitch: 110 }, es: { voice: 'em_alex', shift: 1, speed: 0.95, pitch: 110 },
-  fr: { voice: 'ff_siwis', shift: 1, speed: 0.85, pitch: 190 }, pt: { voice: 'pm_alex', shift: 1, speed: 0.95, pitch: 110 },
+  fr: { voice: 'ff_siwis', shift: 0.86, speed: 0.85, pitch: 160 }, pt: { voice: 'pm_alex', shift: 1, speed: 0.95, pitch: 110 },
 };
 export const speaks = (language) => Object.hasOwn(VOICES, language);
 
