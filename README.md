@@ -207,4 +207,4 @@ This is a community project. Try it, tell us where you got stuck, or pick someth
 
 ## License
 
-[MIT](LICENSE). The nodes and the models have their own licenses.
+[MIT](LICENSE), except `worker.js` and `phonemes.js` in [public/robot-voice](public/robot-voice/NOTICE.txt), which are under the GPL 3. The nodes, the models and the voices have their own licenses.

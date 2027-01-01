@@ -12,7 +12,7 @@ npm run practice                 # into dist/practice
 npm run practice -- some/folder  # or into another folder. Its old content goes
 ```
 
-About 30 MB. A visitor loads under 500 KB of it (compressed). Most of the rest is the program that runs a model in the browser, and loads only if they ask for one.
+About 47 MB. A visitor loads under 500 KB of it (compressed). Most of the rest is the programs that run a model and the robot voice in the browser, and they load only if asked for.
 
 ## Serve it
 
@@ -75,6 +75,10 @@ The space bar reaches the dashboard only while the focus is inside its frame. Th
 ```js
 frame.contentWindow.postMessage({ from: 'agenticademy', type: 'mic' }, location.origin);
 ```
+
+The **Robot voice** is offered first: [Kokoro](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX), an open model, with a robot sound. It is one download, and then it speaks on the visitor's device in English, Spanish, French and Portuguese. In German and Japanese, or if anything fails, the browser's voice reads. On a website the 110 MB come from Hugging Face and from `robot-voice/` in this folder, and stay in the browser's cache. The installed dashboard fetches 142 MB from npm and Hugging Face, checks them and keeps them in `data/voice`. Through the `.onion` address it is not offered.
+
+Its worker, `robot-voice/worker.js` and `phonemes.js`, is under the GPL 3, because it runs eSpeak NG. It is a program apart from the dashboard, which is MIT. Keep `COPYING.txt` and `NOTICE.txt` beside it.
 
 An ElevenLabs voice is an option, on the visitor's own account. With a key, it goes from their browser straight to `api.elevenlabs.io`, and `sessionStorage` keeps it until they close the tab.
 

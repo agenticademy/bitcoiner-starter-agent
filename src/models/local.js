@@ -48,7 +48,7 @@ async function sha256(file) {
   return h.digest('hex');
 }
 
-async function fetchFile({ url, bytes, sha256: want }, dest, signal, onBytes) {
+export async function fetchFile({ url, bytes, sha256: want }, dest, signal, onBytes) {
   const part = `${dest}.part`;
   let have = size(part);
   if (have > bytes) { rmSync(part); have = 0; }

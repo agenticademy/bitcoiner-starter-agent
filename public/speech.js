@@ -15,3 +15,16 @@ export function languageOf(t, fallback = 'en') {
   const [best, n] = Object.entries(COMMON).map(([l, re]) => [l, (t.match(re) || []).length]).sort((a, b) => b[1] - a[1])[0];
   return n > 0 ? best : fallback;
 }
+
+const LONGEST = 280; // letters the robot voice takes at once
+/** One by one, so that the voice starts before the whole answer is ready. A very long one is cut at a comma or a space. */
+export function sentences(text) {
+  return text.split(/(?<=[.!?…]["')\]]*)\s+|(?<=[。！？])/).map((s) => s.trim()).filter(Boolean).flatMap((s) => {
+    const out = [];
+    while (s.length > LONGEST) {
+      const piece = s.slice(0, LONGEST), comma = Math.max(piece.lastIndexOf(', '), piece.lastIndexOf('; ')), space = piece.lastIndexOf(' '), cut = comma > 80 ? comma + 1 : space > 80 ? space : LONGEST;
+      out.push(s.slice(0, cut).trim()); s = s.slice(cut).trim();
+    }
+    return s ? [...out, s] : out;
+  });
+}
