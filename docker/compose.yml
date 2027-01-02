@@ -43,7 +43,7 @@ x-gateway: &gateway
   logging: *logging
 
 x-cashu: &cashu
-  image: ${CASHU_IMAGE:-cashubtc/mintd:0.18.9@sha256:2801c20cc7a2d3429643cd719114fd9147c947a8d3b808691bc33021f3397784}
+  image: ${CASHU_IMAGE:-cashubtc/mintd:0.18.10@sha256:a08f8ca428e9b98344029feb109853d9fabadb1629edb28fe436460eaf25d15f}
   entrypoint: ["sh", "/run.sh"]
   restart: unless-stopped
   logging: *logging
